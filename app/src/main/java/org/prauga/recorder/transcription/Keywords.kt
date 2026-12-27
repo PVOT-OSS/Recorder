@@ -49,12 +49,11 @@ object Keywords {
     fun summary(segments: List<Segment>, count: Int = 3): List<Segment> {
         if (segments.size <= count) return segments
         val weights = HashMap<String, Int>()
-        val tokens =
-            segments.map { s ->
-                s.text.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter {
-                    it.length >= MIN_LENGTH && it !in STOPWORDS
-                }
+        val tokens = segments.map { s ->
+            s.text.lowercase().split(Regex("[^\\p{L}\\p{N}']+")).filter {
+                it.length >= MIN_LENGTH && it !in STOPWORDS
             }
+        }
         tokens.flatten().forEach { weights[it] = (weights[it] ?: 0) + 1 }
         return segments.indices
             .sortedByDescending { i ->
@@ -73,11 +72,11 @@ object Keywords {
         val keywords = extract(segments, 3).map { it.replaceFirstChar(Char::titlecase) }
         if (keywords.isEmpty()) return emptyList()
         return buildList {
-                add(keywords.joinToString(", "))
-                add(keywords.first())
-                if (keywords.size >= 2) add("${keywords[0]} and ${keywords[1]}")
-                place?.let { add("${keywords.first()} · $it") }
-            }
+            add(keywords.joinToString(", "))
+            add(keywords.first())
+            if (keywords.size >= 2) add("${keywords[0]} and ${keywords[1]}")
+            place?.let { add("${keywords.first()} · $it") }
+        }
             .distinct()
     }
 

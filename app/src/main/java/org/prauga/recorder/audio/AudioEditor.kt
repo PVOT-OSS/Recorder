@@ -51,15 +51,14 @@ object AudioEditor {
             else cutMp4(context, recording.uri, out, keep)
 
             Waveforms.read(context, recording.id)?.let { waveform ->
-                val sliced =
-                    keep.flatMap { (a, b) ->
-                        val from = (a / WaveformSink.WINDOW_MS).toInt().coerceIn(0, waveform.size)
-                        val to =
-                            (minOf(b, Long.MAX_VALUE / 2) / WaveformSink.WINDOW_MS)
-                                .coerceAtMost(waveform.size.toLong())
-                                .toInt()
-                        waveform.copyOfRange(from, maxOf(from, to)).toList()
-                    }
+                val sliced = keep.flatMap { (a, b) ->
+                    val from = (a / WaveformSink.WINDOW_MS).toInt().coerceIn(0, waveform.size)
+                    val to =
+                        (minOf(b, Long.MAX_VALUE / 2) / WaveformSink.WINDOW_MS)
+                            .coerceAtMost(waveform.size.toLong())
+                            .toInt()
+                    waveform.copyOfRange(from, maxOf(from, to)).toList()
+                }
                 WaveformSink.waveformFor(out).writeBytes(sliced.toByteArray())
             }
 

@@ -246,8 +246,9 @@ class RecorderActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isEmpty()) return@registerForActivityResult
             lifecycleScope.launch {
-                val count =
-                    uris.count { RecordingsRepository.import(this@RecorderActivity, it) != null }
+                val count = uris.count {
+                    RecordingsRepository.import(this@RecorderActivity, it) != null
+                }
                 Toast.makeText(
                         this@RecorderActivity,
                         resources.getQuantityString(R.plurals.import_done, count, count),

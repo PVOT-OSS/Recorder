@@ -31,4 +31,3 @@ dependencyResolutionManagement {
 rootProject.name = "Recorder"
 
 include(":app")
-

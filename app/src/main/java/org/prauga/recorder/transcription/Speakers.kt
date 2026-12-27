@@ -32,26 +32,25 @@ object Speakers {
 
     fun label(utterances: List<Utterance>): List<Segment> {
         val clusters = mutableListOf<Cluster>()
-        val assigned =
-            utterances.map { u ->
-                val vector = u.speakerVector?.let(::normalize) ?: return@map -1
-                val best =
-                    clusters
-                        .mapIndexed { i, c -> i to dot(c.centroid(), vector) }
-                        .maxByOrNull { it.second }
-                val long = u.segment.endMs - u.segment.startMs >= MIN_NEW_SPEAKER_MS
-                when {
-                    best != null &&
-                        (best.second >= SAME_SPEAKER || !long || clusters.size >= MAX_SPEAKERS) -> {
-                        clusters[best.first].add(vector)
-                        best.first
-                    }
-                    else -> {
-                        clusters.add(Cluster(vector))
-                        clusters.lastIndex
-                    }
+        val assigned = utterances.map { u ->
+            val vector = u.speakerVector?.let(::normalize) ?: return@map -1
+            val best =
+                clusters
+                    .mapIndexed { i, c -> i to dot(c.centroid(), vector) }
+                    .maxByOrNull { it.second }
+            val long = u.segment.endMs - u.segment.startMs >= MIN_NEW_SPEAKER_MS
+            when {
+                best != null &&
+                    (best.second >= SAME_SPEAKER || !long || clusters.size >= MAX_SPEAKERS) -> {
+                    clusters[best.first].add(vector)
+                    best.first
+                }
+                else -> {
+                    clusters.add(Cluster(vector))
+                    clusters.lastIndex
                 }
             }
+        }
         val labelled = clusters.size > 1
         return utterances.mapIndexed { i, u ->
             u.segment.copy(speaker = if (labelled) assigned[i] else -1)

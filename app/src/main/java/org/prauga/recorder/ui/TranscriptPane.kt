@@ -149,14 +149,13 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
     /** Notable sound labels: tinted on the waveform, chips cycle through their occurrences. */
     private fun showTags(tags: List<Tag>) {
         val notable = tags.filter { it.label in SoundTagger.NOTABLE }
-        activity.waveformView.ranges =
-            notable.map {
-                PlaybackWaveformView.Range(
-                    it.startMs,
-                    it.endMs,
-                    ContextCompat.getColor(activity, tagColor(it.label)),
-                )
-            }
+        activity.waveformView.ranges = notable.map {
+            PlaybackWaveformView.Range(
+                it.startMs,
+                it.endMs,
+                ContextCompat.getColor(activity, tagColor(it.label)),
+            )
+        }
         val group = activity.findViewById<ChipGroup>(R.id.tagChipGroup)
         (0 until group.childCount)
             .map { group.getChildAt(it) }

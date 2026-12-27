@@ -98,21 +98,20 @@ class SoundRecorderService : LifecycleService() {
     private var pausedForCall = false
 
     /** Pause while a call holds the audio path; resume if we were the ones who paused. */
-    private val modeListener =
-        AudioManager.OnModeChangedListener { mode ->
-            val inCall =
-                mode == AudioManager.MODE_IN_CALL ||
-                    mode == AudioManager.MODE_IN_COMMUNICATION ||
-                    mode == AudioManager.MODE_CALL_SCREENING ||
-                    mode == AudioManager.MODE_CALL_REDIRECT ||
-                    mode == AudioManager.MODE_COMMUNICATION_REDIRECT
-            if (inCall && recorder != null && !isPaused) {
-                if (pauseRecording()) pausedForCall = true
-            } else if (!inCall && pausedForCall) {
-                pausedForCall = false
-                resumeRecording()
-            }
+    private val modeListener = AudioManager.OnModeChangedListener { mode ->
+        val inCall =
+            mode == AudioManager.MODE_IN_CALL ||
+                mode == AudioManager.MODE_IN_COMMUNICATION ||
+                mode == AudioManager.MODE_CALL_SCREENING ||
+                mode == AudioManager.MODE_CALL_REDIRECT ||
+                mode == AudioManager.MODE_COMMUNICATION_REDIRECT
+        if (inCall && recorder != null && !isPaused) {
+            if (pauseRecording()) pausedForCall = true
+        } else if (!inCall && pausedForCall) {
+            pausedForCall = false
+            resumeRecording()
         }
+    }
 
     private var micSilenced = false
 
