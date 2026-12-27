@@ -66,6 +66,7 @@ import org.prauga.recorder.utils.RecordIntentHelper
 import org.prauga.recorder.utils.Utils
 import org.prauga.recorder.viewmodels.RecordingsViewModel
 
+@Suppress("TooManyFunctions") // One screen: lifecycle callbacks plus one function per action
 class RecorderActivity : AppCompatActivity() {
     // View models
     private val model: RecordingsViewModel by viewModels()
@@ -269,19 +270,7 @@ class RecorderActivity : AppCompatActivity() {
         setSupportActionBar(toolbar)
 
         floatingActionButton.setOnClickListener { toggleSoundRecorder() }
-        ViewCompat.setOnApplyWindowInsetsListener(floatingActionButton) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            (v.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin =
-                bars.bottom + resources.getDimensionPixelSize(R.dimen.fab_margin)
-            insets
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.recordingSheet)) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.updatePadding(
-                bottom = bars.bottom + resources.getDimensionPixelSize(R.dimen.fab_margin)
-            )
-            insets
-        }
+        applyInsets()
 
         returnAudio = MediaStore.Audio.Media.RECORD_SOUND_ACTION == intent.action
         // Actions are one-shot: never replay them when restored or reopened from recents
@@ -294,19 +283,6 @@ class RecorderActivity : AppCompatActivity() {
 
         listRecyclerView.layoutManager = LinearLayoutManager(this)
         listRecyclerView.adapter = recordingsAdapter
-
-        ViewCompat.setOnApplyWindowInsetsListener(contentView) { _, windowInsets ->
-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-
-            listRecyclerView.updatePadding(
-                bottom =
-                    insets.bottom + resources.getDimensionPixelSize(R.dimen.list_fab_clearance),
-                left = insets.left,
-                right = insets.right,
-            )
-
-            windowInsets
-        }
 
         selectionTracker =
             SelectionTracker.Builder(
@@ -328,27 +304,49 @@ class RecorderActivity : AppCompatActivity() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.labels.collectLatest { updateFilterChips(it) } }
-                model.recordings.collectLatest {
-                    recordingsAdapter.submitList(it)
-
-                    listLoadingProgressBar.isVisible = false
-
-                    val isEmpty = it.isEmpty()
-                    listEmptyTextView.setText(
-                        if (
-                            model.query.value.isBlank() &&
-                                model.filter.value == RecordingsViewModel.Filter.All
-                        )
-                            R.string.list_error_empty
-                        else R.string.list_no_results
-                    )
-                    changeEmptyView(isEmpty)
-                    if (isEmpty) {
-                        endSelectionMode()
-                    }
-                }
+                model.recordings.collectLatest { showRecordings(it) }
             }
         }
+    }
+
+    private fun applyInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(floatingActionButton) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            (v.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin =
+                bars.bottom + resources.getDimensionPixelSize(R.dimen.fab_margin)
+            insets
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.recordingSheet)) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.updatePadding(
+                bottom = bars.bottom + resources.getDimensionPixelSize(R.dimen.fab_margin)
+            )
+            insets
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(contentView) { _, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+
+            listRecyclerView.updatePadding(
+                bottom =
+                    insets.bottom + resources.getDimensionPixelSize(R.dimen.list_fab_clearance),
+                left = insets.left,
+                right = insets.right,
+            )
+
+            windowInsets
+        }
+    }
+
+    private fun showRecordings(recordings: List<Recording>) {
+        recordingsAdapter.submitList(recordings)
+        listLoadingProgressBar.isVisible = false
+        val isFiltered =
+            model.query.value.isNotBlank() || model.filter.value != RecordingsViewModel.Filter.All
+        listEmptyTextView.setText(
+            if (isFiltered) R.string.list_no_results else R.string.list_error_empty
+        )
+        changeEmptyView(recordings.isEmpty())
+        if (recordings.isEmpty()) endSelectionMode()
     }
 
     private fun updateFilterChips(labels: List<String>) {
@@ -563,7 +561,7 @@ class RecorderActivity : AppCompatActivity() {
     }
 
     private fun toggleAfterPermissionRequest() {
-        Handler(Looper.getMainLooper()).postDelayed({ toggleSoundRecorder() }, 500)
+        Handler(Looper.getMainLooper()).postDelayed({ toggleSoundRecorder() }, PERMISSION_SETTLE_MS)
     }
 
     private fun toggleSoundRecorder() {
@@ -641,6 +639,7 @@ class RecorderActivity : AppCompatActivity() {
         }
 
     companion object {
+        private const val PERMISSION_SETTLE_MS = 500L
         private const val TYPE_AUDIO = "audio/*"
 
         const val ACTION_START_RECORDING = "org.prauga.recorder.action.START_RECORDING"

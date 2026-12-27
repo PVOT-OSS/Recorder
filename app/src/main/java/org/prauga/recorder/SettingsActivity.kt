@@ -9,6 +9,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.MenuItem
+import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
@@ -32,7 +33,7 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         setTitle(R.string.settings_title)
 
-        val container = findViewById<android.view.View>(R.id.settingsContainer)
+        val container = findViewById<View>(R.id.settingsContainer)
         ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
