@@ -20,6 +20,9 @@ data class SpeechModel(
     val url
         get() = sourceUrl ?: "https://alphacephei.com/vosk/models/$id.zip"
 
+    val isSpeech
+        get() = !isSpeaker && !isTagger
+
     /** Vosk models come zipped; the tagger is a single .tflite file. */
     val isArchive
         get() = sourceUrl == null

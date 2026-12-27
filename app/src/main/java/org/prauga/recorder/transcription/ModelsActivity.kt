@@ -31,9 +31,11 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.prauga.recorder.R
+import org.prauga.recorder.common.MS_PER_SECOND
+import org.prauga.recorder.common.toPercent
 import org.prauga.recorder.utils.PreferencesManager
 
-class ModelsActivity : AppCompatActivity(org.prauga.recorder.R.layout.activity_list) {
+class ModelsActivity : AppCompatActivity(R.layout.activity_list) {
     private val preferences by lazy { PreferencesManager(this) }
     private val adapter = Adapter()
 
@@ -63,7 +65,7 @@ class ModelsActivity : AppCompatActivity(org.prauga.recorder.R.layout.activity_l
                 while (true) {
                     ModelManager.completePending(this@ModelsActivity)
                     adapter.refresh()
-                    delay(1000)
+                    delay(MS_PER_SECOND)
                 }
             }
         }
@@ -103,81 +105,78 @@ class ModelsActivity : AppCompatActivity(org.prauga.recorder.R.layout.activity_l
             private val action = view.findViewById<ImageButton>(R.id.modelActionButton)
 
             fun bind(model: SpeechModel, state: ModelManager.State) {
-                val context = itemView.context
+                val installed = state == ModelManager.State.Installed
                 title.text =
                     when {
                         model.isSpeaker -> getString(R.string.models_speaker)
                         model.isTagger -> getString(R.string.models_tagger)
                         else -> model.language
                     }
-                val size = Formatter.formatShortFileSize(context, model.size)
-                summary.text =
-                    when (state) {
-                        ModelManager.State.Installed -> getString(R.string.models_installed)
-                        is ModelManager.State.Downloading ->
-                            getString(R.string.models_downloading, size)
-                        ModelManager.State.Installing -> getString(R.string.models_installing)
-                        ModelManager.State.Failed -> getString(R.string.models_failed)
-                        ModelManager.State.NotInstalled -> size
-                    }
-                progress.isVisible =
-                    state is ModelManager.State.Downloading ||
-                        state == ModelManager.State.Installing
-                if (state is ModelManager.State.Downloading) {
-                    progress.isIndeterminate = false
-                    progress.setProgressCompat((state.progress * 100).toInt(), true)
-                } else {
-                    progress.isIndeterminate = true
-                }
-                radio.isVisible = !model.isSpeaker && !model.isTagger
-                radio.isEnabled = state == ModelManager.State.Installed
+                summary.text = describe(model, state)
+                bindProgress(state)
+                radio.isVisible = model.isSpeech
+                radio.isEnabled = installed
                 radio.isChecked =
-                    state == ModelManager.State.Installed &&
-                        ModelManager.speechModel(context)?.id == model.id
+                    installed && ModelManager.speechModel(itemView.context)?.id == model.id
                 itemView.setOnClickListener {
-                    if (
-                        !model.isSpeaker && !model.isTagger && state == ModelManager.State.Installed
-                    ) {
+                    if (model.isSpeech && installed) {
                         preferences.speechModel = model.id
                         notifyDataSetChanged()
                     }
                 }
-                val busy =
-                    state is ModelManager.State.Downloading ||
-                        state == ModelManager.State.Installing
-                action.setImageResource(
+                bindAction(model, state)
+            }
+
+            private fun describe(model: SpeechModel, state: ModelManager.State): String {
+                val size = Formatter.formatShortFileSize(itemView.context, model.size)
+                return when (state) {
+                    ModelManager.State.Installed -> getString(R.string.models_installed)
+                    is ModelManager.State.Downloading ->
+                        getString(R.string.models_downloading, size)
+                    ModelManager.State.Installing -> getString(R.string.models_installing)
+                    ModelManager.State.Failed -> getString(R.string.models_failed)
+                    ModelManager.State.NotInstalled -> size
+                }
+            }
+
+            private fun bindProgress(state: ModelManager.State) {
+                progress.isVisible = state.isBusy
+                if (state is ModelManager.State.Downloading) {
+                    progress.isIndeterminate = false
+                    progress.setProgressCompat(state.progress.toPercent(), true)
+                } else {
+                    progress.isIndeterminate = true
+                }
+            }
+
+            private fun bindAction(model: SpeechModel, state: ModelManager.State) {
+                val context = itemView.context
+                val (icon, label) =
                     when {
-                        state == ModelManager.State.Installed -> R.drawable.ic_delete
-                        busy -> R.drawable.ic_close
-                        else -> R.drawable.ic_download
+                        state == ModelManager.State.Installed ->
+                            R.drawable.ic_delete to R.string.delete
+                        state.isBusy -> R.drawable.ic_close to R.string.cancel
+                        else -> R.drawable.ic_download to R.string.models_download
                     }
-                )
-                action.contentDescription =
-                    getString(
-                        when {
-                            state == ModelManager.State.Installed -> R.string.delete
-                            busy -> R.string.cancel
-                            else -> R.string.models_download
-                        }
-                    )
+                action.setImageResource(icon)
+                action.contentDescription = getString(label)
                 action.isEnabled = state != ModelManager.State.Installing
                 action.setOnClickListener {
                     when {
                         state == ModelManager.State.Installed -> ModelManager.delete(context, model)
-                        busy -> ModelManager.cancel(context, model)
-                        else -> {
-                            ModelManager.cancel(context, model)
-                            ModelManager.download(context, model, preferences.downloadOnWifiOnly)
-                            if (
-                                !model.isSpeaker &&
-                                    !model.isTagger &&
-                                    ModelManager.speechModel(context) == null
-                            ) {
-                                preferences.speechModel = model.id
-                            }
-                        }
+                        state.isBusy -> ModelManager.cancel(context, model)
+                        else -> download(model)
                     }
                     refresh()
+                }
+            }
+
+            private fun download(model: SpeechModel) {
+                val context = itemView.context
+                ModelManager.cancel(context, model)
+                ModelManager.download(context, model, preferences.downloadOnWifiOnly)
+                if (model.isSpeech && ModelManager.speechModel(context) == null) {
+                    preferences.speechModel = model.id
                 }
             }
         }

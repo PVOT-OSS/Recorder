@@ -37,6 +37,9 @@ object ModelManager {
         data object Installed : State
 
         data object Failed : State
+
+        val isBusy
+            get() = this is Downloading || this == Installing
     }
 
     private val _changes = MutableStateFlow(0)

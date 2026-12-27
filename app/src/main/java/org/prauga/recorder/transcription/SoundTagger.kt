@@ -19,6 +19,7 @@ import org.prauga.recorder.data.Tag
 import org.tensorflow.lite.Interpreter
 
 /** Labels what's heard over time (music, applause, laughter…) with YAMNet. */
+@Suppress("MagicNumber") // Class indices and byte signatures fixed by YAMNet's label file
 object SoundTagger {
     private const val SAMPLE_RATE = 16000
     private const val WINDOW = 15600
