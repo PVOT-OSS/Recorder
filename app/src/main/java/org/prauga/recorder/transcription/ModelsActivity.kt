@@ -28,8 +28,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.prauga.recorder.R
 import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.common.toPercent
@@ -79,13 +81,19 @@ class ModelsActivity : AppCompatActivity(R.layout.activity_list) {
 
     private inner class Adapter : RecyclerView.Adapter<Adapter.Holder>() {
         private val models = Models.SPEECH + Models.SPEAKER + Models.TAGGER
-        private var states = models.map { ModelManager.State.NotInstalled as ModelManager.State }
+        private val states =
+            MutableList<ModelManager.State>(models.size) { ModelManager.State.NotInstalled }
 
-        fun refresh() {
-            val newStates = models.map { ModelManager.state(this@ModelsActivity, it) }
-            if (newStates != states) {
-                states = newStates
-                notifyDataSetChanged()
+        suspend fun refresh() {
+            val newStates =
+                withContext(Dispatchers.IO) {
+                    models.map { ModelManager.state(applicationContext, it) }
+                }
+            newStates.forEachIndexed { i, state ->
+                if (state != states[i]) {
+                    states[i] = state
+                    notifyItemChanged(i, state)
+                }
             }
         }
 
@@ -162,12 +170,14 @@ class ModelsActivity : AppCompatActivity(R.layout.activity_list) {
                 action.contentDescription = getString(label)
                 action.isEnabled = state != ModelManager.State.Installing
                 action.setOnClickListener {
-                    when {
-                        state == ModelManager.State.Installed -> ModelManager.delete(context, model)
-                        state.isBusy -> ModelManager.cancel(context, model)
-                        else -> download(model)
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        when {
+                            state == ModelManager.State.Installed ->
+                                ModelManager.delete(context, model)
+                            state.isBusy -> ModelManager.cancel(context, model)
+                            else -> download(model)
+                        }
                     }
-                    refresh()
                 }
             }
 
