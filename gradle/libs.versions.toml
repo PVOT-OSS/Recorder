@@ -19,6 +19,7 @@ recyclerviewSelection = "1.1.0"
 tensorflowLite = "2.17.0"
 vosk = "0.3.75"
 junit = "4.13.2"
+assertk = "0.28.1"
 ktfmt = "0.64"
 spotless = "8.11.0"
 detekt = "2.0.0-alpha.6"
@@ -44,6 +45,7 @@ pvot-design-system-views = { group = "com.prauga.pvot", name = "design-system-vi
 tensorflow-lite = { group = "org.tensorflow", name = "tensorflow-lite", version.ref = "tensorflowLite" }
 vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "vosk" }
 konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
+assertk = { group = "com.willowtreeapps.assertk", name = "assertk", version.ref = "assertk" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }

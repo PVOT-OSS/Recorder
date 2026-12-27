@@ -62,4 +62,5 @@ dependencies {
     implementation(libs.tensorflow.lite)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.recyclerview.selection)
+    testImplementation(libs.assertk)
 }
