@@ -33,6 +33,7 @@ class RecordingSheet(
     private val waveform = root.findViewById<WaveFormView>(R.id.sheetWaveFormView)
     private val transcript = root.findViewById<TextView>(R.id.sheetTranscriptTextView)
     private val pauseResume = root.findViewById<ImageButton>(R.id.sheetPauseResumeButton)
+    private val stop = root.findViewById<FloatingActionButton>(R.id.sheetStopButton)
     private val behavior = BottomSheetBehavior.from(sheet)
 
     private var status: UiStatus? = null
@@ -50,9 +51,7 @@ class RecordingSheet(
                 override fun onSlide(bottomSheet: View, slideOffset: Float) = Unit
             }
         )
-        root.findViewById<FloatingActionButton>(R.id.sheetStopButton).setOnClickListener {
-            onStop()
-        }
+        stop.setOnClickListener { onStop() }
         pauseResume.setOnClickListener { onTogglePause() }
     }
 
@@ -74,6 +73,14 @@ class RecordingSheet(
         behavior.isHideable = false
         behavior.isDraggable = false
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        val saving = status == UiStatus.SAVING
+        pauseResume.isEnabled = !saving
+        stop.isEnabled = !saving
+        if (saving) {
+            title.setText(R.string.recording_saving)
+            waveform.setAmplitude(0)
+            return
+        }
         val paused = status == UiStatus.PAUSED
         title.setText(
             if (paused) R.string.sound_recording_title_paused

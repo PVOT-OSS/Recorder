@@ -10,6 +10,9 @@
     <string name="tile_label">Record audio</string>
     <string name="widget_description">Start a recording or open your recordings</string>
 
+    <!-- Recording sheet -->
+    <string name="recording_saving">Saving…</string>
+
     <!-- Recording guards -->
     <string name="guard_title">Recording stopped and saved</string>
     <string name="guard_storage">The phone is almost out of storage</string>

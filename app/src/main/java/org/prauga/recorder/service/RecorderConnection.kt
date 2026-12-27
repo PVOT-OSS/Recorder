@@ -124,7 +124,8 @@ class RecorderConnection(private val context: Context, private val listener: Lis
         when (status) {
             UiStatus.RECORDING -> send(SoundRecorderService.ACTION_PAUSE)
             UiStatus.PAUSED -> send(SoundRecorderService.ACTION_RESUME)
-            UiStatus.READY -> Unit
+            UiStatus.READY,
+            UiStatus.SAVING -> Unit
         }
 
     private fun send(action: String) =

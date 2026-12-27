@@ -47,8 +47,11 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.prauga.recorder.list.RecordingItemCallbacks
 import org.prauga.recorder.list.RecordingItemDetailsLookup
 import org.prauga.recorder.list.RecordingsAdapter
@@ -111,6 +114,7 @@ class RecorderActivity : AppCompatActivity() {
     private var returnAudio = false
     private var hasRecordedAudio = false
     private var pendingAction: String? = null
+    private var startJob: Job? = null
 
     // Views
     private val contentView by lazy { findViewById<View>(android.R.id.content) }
@@ -569,12 +573,27 @@ class RecorderActivity : AppCompatActivity() {
             return
         }
 
-        if (uiStatus == UiStatus.READY) {
-            connection.start(newRecordFileName)
-        } else {
-            connection.stop()
-            hasRecordedAudio = true
+        when (uiStatus) {
+            UiStatus.READY -> startRecording()
+            UiStatus.RECORDING,
+            UiStatus.PAUSED -> {
+                connection.stop()
+                hasRecordedAudio = true
+            }
+            UiStatus.SAVING -> Unit
         }
+    }
+
+    private fun startRecording() {
+        if (startJob?.isActive == true) return
+        startJob = lifecycleScope.launch { connection.start(newRecordFileName(placeName())) }
+    }
+
+    /** The place for the file name; the geocoder may need the network, so don't wait for long. */
+    private suspend fun placeName(): String? {
+        if (!preferencesManager.tagWithLocation) return null
+        val name = RecorderApplication.appScope.async { locationHelper.currentLocationName }
+        return withTimeoutOrNull(PLACE_NAME_TIMEOUT_MS) { name.await() }
     }
 
     private fun confirmLastResult() {
@@ -621,24 +640,21 @@ class RecorderActivity : AppCompatActivity() {
             .show()
     }
 
-    private val newRecordFileName: String
-        get() {
-            val tag = locationHelper.currentLocationName ?: FILE_NAME_FALLBACK
-            val formatter =
-                DateTimeFormatterBuilder()
-                    .append(DateTimeFormatter.ISO_LOCAL_DATE)
-                    .appendLiteral(' ')
-                    .append(DateTimeFormatter.ISO_LOCAL_TIME)
-                    .toFormatter(Locale.getDefault())
-            val now = LocalDateTime.now()
-            return String.format(
-                FILE_NAME_BASE,
-                tag,
-                formatter.format(now.truncatedTo(ChronoUnit.SECONDS)),
-            ) + ".%1\$s"
-        }
+    private fun newRecordFileName(placeName: String?): String {
+        val formatter =
+            DateTimeFormatterBuilder()
+                .append(DateTimeFormatter.ISO_LOCAL_DATE)
+                .appendLiteral(' ')
+                .append(DateTimeFormatter.ISO_LOCAL_TIME)
+                .toFormatter(Locale.getDefault())
+        val now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS)
+        // The service formats the extension in, and the name becomes a file name
+        val tag = (placeName ?: FILE_NAME_FALLBACK).replace(Regex("[%/]"), " ")
+        return String.format(FILE_NAME_BASE, tag, formatter.format(now)) + ".%1\$s"
+    }
 
     companion object {
+        private const val PLACE_NAME_TIMEOUT_MS = 1000L
         private const val PERMISSION_SETTLE_MS = 500L
         private const val TYPE_AUDIO = "audio/*"
 

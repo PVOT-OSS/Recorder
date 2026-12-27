@@ -14,10 +14,12 @@ import org.prauga.recorder.audio.PcmSink
 
 /**
  * Recognises speech while recording. Resampling happens on the capture thread, recognition on its
- * own thread so a slow model never stalls capture; [onText] gets finalised text plus the partial.
+ * own thread so a slow model never stalls capture. [openSession] runs there too: loading a model
+ * can take seconds, and the audio queues up meanwhile. [onText] gets finalised text plus the
+ * partial.
  */
 class LiveTranscriptionSink(
-    private val session: SpeechSession,
+    private val openSession: () -> SpeechSession?,
     private val onText: (String) -> Unit,
 ) : PcmSink {
     private val queue = LinkedBlockingQueue<ShortArray>()
@@ -26,6 +28,9 @@ class LiveTranscriptionSink(
     private var worker: Thread? = null
 
     @Volatile private var running = false
+
+    /** False once recognition ended early, so audio stops piling up for nobody. */
+    @Volatile private var accepting = true
 
     @Volatile
     var utterances: List<Utterance> = emptyList()
@@ -39,7 +44,9 @@ class LiveTranscriptionSink(
     }
 
     override fun onPcm(buffer: ShortArray, count: Int) {
-        resampler.process(buffer, count, format) { out, n -> queue.put(out.copyOf(n)) }
+        resampler.process(buffer, count, format) { out, n ->
+            if (accepting) queue.put(out.copyOf(n))
+        }
     }
 
     override fun onStop() {
@@ -48,30 +55,34 @@ class LiveTranscriptionSink(
         worker = null
     }
 
-    @Suppress(
-        "TooGenericExceptionCaught"
-    ) // The recogniser is native; its failure must not end the app
+    // The recogniser is native; its failure must not end the app
+    @Suppress("TooGenericExceptionCaught")
     private fun loop() {
         try {
-            var lastText = ""
-            while (running || queue.isNotEmpty()) {
-                val chunk = queue.poll(POLL_TIMEOUT_MS, TimeUnit.MILLISECONDS) ?: continue
-                session.feed(chunk, chunk.size)
-                val text =
-                    (session.utterances.map { it.segment.text } + session.partial())
-                        .filter { it.isNotBlank() }
-                        .joinToString(" ")
-                if (text != lastText) {
-                    lastText = text
-                    onText(text)
-                }
-            }
-            utterances = session.finish().toList()
+            openSession()?.use(::recognise)
         } catch (e: Exception) {
             Log.e(TAG, "Live transcription failed", e)
         } finally {
-            session.close()
+            accepting = false
+            queue.clear()
         }
+    }
+
+    private fun recognise(session: SpeechSession) {
+        var lastText = ""
+        while (running || queue.isNotEmpty()) {
+            val chunk = queue.poll(POLL_TIMEOUT_MS, TimeUnit.MILLISECONDS) ?: continue
+            session.feed(chunk, chunk.size)
+            val text =
+                (session.utterances.map { it.segment.text } + session.partial())
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+            if (text != lastText) {
+                lastText = text
+                onText(text)
+            }
+        }
+        utterances = session.finish().toList()
     }
 
     companion object {

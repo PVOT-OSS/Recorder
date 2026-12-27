@@ -33,7 +33,9 @@ import java.io.IOException
 import java.util.Locale
 import java.util.Timer
 import kotlin.concurrent.timer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.prauga.recorder.RecorderApplication
 import org.prauga.recorder.audio.EngineRecorder
 import org.prauga.recorder.common.MS_PER_SECOND
@@ -207,12 +209,14 @@ class SoundRecorderService : LifecycleService() {
         return null
     }
 
-    private fun createLiveTranscription(): LiveTranscriptionSink? {
-        val session = if (preferencesManager.transcribe) SpeechSession.open(this) else null
-        return session?.let {
-            LiveTranscriptionSink(it) { text -> clients.send(MSG_TRANSCRIPT, text) }
+    private fun createLiveTranscription(): LiveTranscriptionSink? =
+        if (preferencesManager.transcribe && ModelManager.speechModel(this) != null) {
+            LiveTranscriptionSink({ SpeechSession.open(applicationContext) }) { text ->
+                clients.send(MSG_TRANSCRIPT, text)
+            }
+        } else {
+            null
         }
-    }
 
     private fun preferredInputDevice(): AudioDeviceInfo? =
         audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull {
@@ -222,13 +226,16 @@ class SoundRecorderService : LifecycleService() {
     private fun stopRecording(): Boolean {
         val recorder = recorder
         val file = recordFile
-        if (recorder == null || file == null) {
+        if (recorder == null || file == null || status == UiStatus.SAVING) {
             Log.e(TAG, "Nothing to stop")
             return false
         }
         stopTimers()
-        val captured = recorder.stopRecording()
-        lifecycleScope.launch { if (captured) save(recorder, file) else reset() }
+        setStatus(UiStatus.SAVING)
+        lifecycleScope.launch {
+            val captured = withContext(Dispatchers.IO) { recorder.stopRecording() }
+            if (captured) save(recorder, file) else reset()
+        }
         return true
     }
 
@@ -399,7 +406,7 @@ class SoundRecorderService : LifecycleService() {
         const val MSG_TRANSCRIPT = 5
 
         const val EXTRA_FILE_NAME = "extra_filename"
-        private const val AMPLITUDE_PERIOD_MS = 350L
+        private const val AMPLITUDE_PERIOD_MS = 60L
 
         private val CALL_MODES =
             setOf(
