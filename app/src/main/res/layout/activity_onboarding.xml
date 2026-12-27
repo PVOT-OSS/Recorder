@@ -18,34 +18,38 @@
         android:padding="24dp">
 
         <ImageView
-            android:layout_width="72dp"
-            android:layout_height="72dp"
-            android:layout_marginTop="48dp"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:layout_marginTop="@dimen/pvot_spacing_section"
+            android:background="@drawable/icon_circle"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_mic"
-            app:tint="?attr/colorPrimary" />
+            android:padding="@dimen/pvot_spacing_section"
+            app:srcCompat="@drawable/ic_mic"
+            app:tint="?attr/colorOnPrimaryContainer" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginVertical="@dimen/pvot_spacing_l"
             android:accessibilityHeading="true"
+            android:gravity="center"
             android:text="@string/onboarding_title"
             android:textAppearance="?attr/textAppearanceHeadlineMedium" />
 
         <TextView
             style="@style/AppTheme.OnboardingPoint"
-            android:drawableStart="@drawable/ic_mic"
+            app:drawableStartCompat="@drawable/ic_mic"
             android:text="@string/onboarding_private" />
 
         <TextView
             style="@style/AppTheme.OnboardingPoint"
-            android:drawableStart="@drawable/ic_notes"
+            app:drawableStartCompat="@drawable/ic_notes"
             android:text="@string/onboarding_transcription" />
 
         <Button
             android:id="@+id/onboardingModelsButton"
-            style="?attr/materialButtonOutlinedStyle"
+            style="@style/Widget.Material3.Button.TonalButton.Icon"
+            android:layout_marginTop="@dimen/pvot_spacing_m"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/settings_models"
@@ -53,15 +57,22 @@
 
         <TextView
             style="@style/AppTheme.OnboardingPoint"
-            android:drawableStart="@drawable/ic_search"
+            app:drawableStartCompat="@drawable/ic_search"
             android:text="@string/onboarding_search" />
+
+        <TextView
+            style="@style/AppTheme.OnboardingPoint"
+            android:text="@string/onboarding_permissions"
+            app:drawableStartCompat="@drawable/ic_check_circle" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/onboardingLocationSwitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/settings_location" />
+            android:minHeight="@dimen/pvot_touch_target"
+            android:text="@string/settings_location"
+            android:textAppearance="?attr/textAppearanceBodyLarge" />
 
         <Space
             android:layout_width="match_parent"
@@ -71,7 +82,7 @@
         <Button
             android:id="@+id/onboardingDoneButton"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="56dp"
             android:layout_marginTop="24dp"
             android:text="@string/onboarding_done" />
     </LinearLayout>

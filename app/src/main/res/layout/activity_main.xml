@@ -10,73 +10,75 @@
     android:layout_height="match_parent">
 
     <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBar"
+        style="@style/AppTheme.AppBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fitsSystemWindows="true"
-        app:liftOnScroll="true">
+        android:fitsSystemWindows="true">
 
-        <androidx.appcompat.widget.Toolbar
-            android:id="@+id/toolbar"
-            app:title="@string/app_name"
+        <com.google.android.material.appbar.CollapsingToolbarLayout
+            android:id="@+id/collapsingToolbar"
+            style="@style/AppTheme.FoldingTitle"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize" />
+            android:layout_height="?attr/collapsingToolbarLayoutMediumSize"
+            app:layout_scrollFlags="scroll|exitUntilCollapsed|snap">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                app:layout_collapseMode="pin" />
+        </com.google.android.material.appbar.CollapsingToolbarLayout>
 
         <HorizontalScrollView
             android:id="@+id/filterScrollView"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:paddingHorizontal="@dimen/pvot_spacing_l"
             android:scrollbars="none">
 
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/filterChipGroup"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="16dp"
                 app:selectionRequired="true"
                 app:singleLine="true"
                 app:singleSelection="true" />
         </HorizontalScrollView>
     </com.google.android.material.appbar.AppBarLayout>
 
-    <ProgressBar
+    <com.google.android.material.progressindicator.CircularProgressIndicator
         android:id="@+id/listLoadingProgressBar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        tools:visibility="gone" />
+        android:indeterminate="true"
+        android:visibility="invisible"
+        app:showAnimationBehavior="outward"
+        app:showDelay="300" />
 
-    <TextView
-        android:id="@+id/listEmptyTextView"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:drawablePadding="8dp"
-        android:text="@string/list_error_empty"
-        android:textColor="?android:attr/textColorSecondary"
-        android:visibility="gone"
-        app:drawableTint="?attr/colorOnBackground"
-        app:drawableTopCompat="@drawable/ic_empty_list" />
+    <include layout="@layout/empty_state" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/listRecyclerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:visibility="gone"
+        android:scrollbars="vertical"
         app:layout_behavior="@string/appbar_scrolling_view_behavior"
-        tools:listitem="@layout/list_item"
-        tools:visibility="visible" />
+        tools:listitem="@layout/list_item" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/floatingActionButton"
-        style="@style/Widget.Material3.FloatingActionButton.Large.Primary"
+        style="@style/AppTheme.RecordButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_margin="24dp"
+        android:layout_margin="@dimen/fab_margin"
         android:contentDescription="@string/main_sound_action"
-        android:src="@drawable/ic_mic"
-        android:tooltipText="@string/main_sound_action" />
+        android:tooltipText="@string/main_sound_action"
+        app:srcCompat="@drawable/ic_mic" />
 
     <include layout="@layout/recording_sheet" />
 

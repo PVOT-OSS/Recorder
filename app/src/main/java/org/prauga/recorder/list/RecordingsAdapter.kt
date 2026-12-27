@@ -160,6 +160,7 @@ class RecordingsAdapter(
             val context = itemView.context
             dateTextView.text =
                 listOfNotNull(
+                        formatDuration(recording.duration),
                         DateUtils.formatDateTime(
                             context,
                             recording.dateAdded.time,
@@ -167,7 +168,6 @@ class RecordingsAdapter(
                                 DateUtils.FORMAT_SHOW_TIME or
                                 DateUtils.FORMAT_ABBREV_MONTH,
                         ),
-                        formatDuration(recording.duration),
                         Formatter.formatShortFileSize(context, recording.size),
                         recording.locationName,
                     )
@@ -188,14 +188,12 @@ class RecordingsAdapter(
             inSelectionMode: Boolean = this.inSelectionMode,
             isSelected: Boolean = this.isSelected,
         ) {
+            itemView.isActivated = isSelected
             playImageView.setImageResource(
-                when (inSelectionMode) {
-                    false -> R.drawable.ic_play_circle
-                    true ->
-                        when (isSelected) {
-                            false -> R.drawable.ic_radio_button_unchecked
-                            true -> R.drawable.ic_check_circle
-                        }
+                when {
+                    isSelected -> R.drawable.ic_check
+                    inSelectionMode -> R.drawable.ic_radio_button_unchecked
+                    else -> R.drawable.ic_play_arrow
                 }
             )
         }

@@ -10,8 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
@@ -35,7 +33,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
-import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.common.util.concurrent.ListenableFuture
@@ -73,8 +71,8 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
     private val positionTextView by lazy { findViewById<TextView>(R.id.positionTextView) }
     private val durationTextView by lazy { findViewById<TextView>(R.id.durationTextView) }
     private val playPauseButton by lazy { findViewById<FloatingActionButton>(R.id.playPauseButton) }
-    private val speedButton by lazy { findViewById<Button>(R.id.speedButton) }
-    private val skipSilenceButton by lazy { findViewById<Button>(R.id.skipSilenceButton) }
+    private val speedButton by lazy { findViewById<Chip>(R.id.speedButton) }
+    private val skipSilenceButton by lazy { findViewById<Chip>(R.id.skipSilenceButton) }
 
     private val preferences by lazy { PreferencesManager(this) }
     private val model by lazy { RecordingsViewModel(application) }
@@ -86,13 +84,12 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
     var recording: Recording? = null
         private set
 
-    private val handler = Handler(Looper.getMainLooper())
     private val ticker =
         object : Runnable {
             override fun run() {
                 updatePosition()
                 // Only poll while playing; seeks and state changes update the position themselves
-                if (controller?.isPlaying == true) handler.postDelayed(this, TICK_MS)
+                if (controller?.isPlaying == true) waveformView.postOnAnimation(this)
             }
         }
 
@@ -100,8 +97,8 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 updatePlayPause()
-                handler.removeCallbacks(ticker)
-                handler.post(ticker)
+                waveformView.removeCallbacks(ticker)
+                waveformView.postOnAnimation(ticker)
             }
 
             override fun onPositionDiscontinuity(
@@ -129,7 +126,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         val content = findViewById<View>(R.id.playerContent)
         ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
+            v.updatePadding(left = bars.left, right = bars.right)
             insets
         }
 
@@ -142,7 +139,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         }
         speedButton.setOnClickListener { showSpeedMenu() }
         skipSilenceButton.setOnClickListener {
-            preferences.skipSilence = skipSilenceButton.isSelected.not()
+            preferences.skipSilence = skipSilenceButton.isChecked
             applySkipSilence()
         }
         waveformView.listener =
@@ -230,7 +227,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
                 controller.setPlaybackSpeed(preferences.playbackSpeed)
                 applySkipSilence()
                 updatePlayPause()
-                handler.post(ticker)
+                waveformView.postOnAnimation(ticker)
             },
             MoreExecutors.directExecutor(),
         )
@@ -238,8 +235,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
 
     private fun applySkipSilence() {
         val enabled = preferences.skipSilence
-        skipSilenceButton.isSelected = enabled
-        (skipSilenceButton as? MaterialButton)?.isChecked = enabled
+        skipSilenceButton.isChecked = enabled
         controller?.sendCustomCommand(
             SessionCommand(PlaybackService.COMMAND_SKIP_SILENCE, Bundle.EMPTY),
             bundleOf(PlaybackService.EXTRA_ENABLED to enabled),
@@ -249,13 +245,10 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
     private fun showSpeedMenu() {
         val popup = PopupMenu(this, speedButton)
         SPEEDS.forEachIndexed { i, speed ->
-            popup.menu.add(
-                0,
-                i,
-                i,
-                getString(R.string.player_speed_value, speedFormat.format(speed)),
-            )
+            val label = getString(R.string.player_speed_value, speedFormat.format(speed))
+            popup.menu.add(SPEED_GROUP, i, i, label).isChecked = speed == preferences.playbackSpeed
         }
+        popup.menu.setGroupCheckable(SPEED_GROUP, true, true)
         popup.setOnMenuItemClickListener {
             val speed = SPEEDS[it.itemId]
             preferences.playbackSpeed = speed
@@ -268,7 +261,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
 
     private fun updateSpeed() {
         speedButton.text =
-            getString(R.string.player_speed_value, speedFormat.format(preferences.playbackSpeed))
+            getString(R.string.player_speed_label, speedFormat.format(preferences.playbackSpeed))
     }
 
     private fun updatePlayPause() {
@@ -284,7 +277,8 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         val controller = controller ?: return
         val position = controller.currentPosition
         waveformView.positionMs = position
-        positionTextView.text = formatDuration(position)
+        val text = formatDuration(position)
+        if (text != positionTextView.text.toString()) positionTextView.text = text
         transcriptPane.onPosition(position)
     }
 
@@ -306,13 +300,13 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         super.onStart()
         updateSpeed()
         if (controller != null) {
-            handler.removeCallbacks(ticker)
-            handler.post(ticker)
+            waveformView.removeCallbacks(ticker)
+            waveformView.postOnAnimation(ticker)
         }
     }
 
     override fun onStop() {
-        handler.removeCallbacks(ticker)
+        waveformView.removeCallbacks(ticker)
         super.onStop()
     }
 
@@ -546,7 +540,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
 
     companion object {
         private const val TAG = "PlayerActivity"
-        private const val TICK_MS = 50L
+        private const val SPEED_GROUP = 1
         private const val EXTRA_URI = "uri"
         private val SPEEDS = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
         private val speedFormat = DecimalFormat("0.##")

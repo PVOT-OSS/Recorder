@@ -15,7 +15,8 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
+        android:paddingTop="@dimen/pvot_spacing_s"
+        android:paddingHorizontal="@dimen/pvot_spacing_l"
         android:visibility="gone">
 
         <EditText
@@ -23,6 +24,7 @@
             android:layout_width="0dp"
             android:layout_height="48dp"
             android:layout_weight="1"
+            android:background="@null"
             android:hint="@string/transcript_search_hint"
             android:imeOptions="actionSearch"
             android:importantForAutofill="no"
@@ -37,26 +39,22 @@
 
         <ImageButton
             android:id="@+id/transcriptSearchPrevious"
-            style="@style/AppTheme.PlayerButton"
+            style="@style/AppTheme.ImageButton"
             android:contentDescription="@string/transcript_previous"
-            android:src="@drawable/ic_arrow_up" />
+            app:srcCompat="@drawable/ic_arrow_up" />
 
         <ImageButton
             android:id="@+id/transcriptSearchNext"
-            style="@style/AppTheme.PlayerButton"
+            style="@style/AppTheme.ImageButton"
             android:contentDescription="@string/transcript_next"
-            android:src="@drawable/ic_arrow_down" />
+            app:srcCompat="@drawable/ic_arrow_down" />
 
         <ImageButton
             android:id="@+id/transcriptSearchClose"
-            style="@style/AppTheme.PlayerButton"
+            style="@style/AppTheme.ImageButton"
             android:contentDescription="@string/cancel"
-            android:src="@drawable/ic_close" />
+            app:srcCompat="@drawable/ic_close" />
     </LinearLayout>
-
-    <com.google.android.material.divider.MaterialDivider
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -67,7 +65,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingVertical="8dp" />
+            android:paddingVertical="@dimen/pvot_spacing_m" />
 
         <LinearLayout
             android:id="@+id/transcriptEmpty"
@@ -84,7 +82,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:text="@string/transcript_none"
-                android:textColor="?android:attr/textColorSecondary" />
+                android:textColor="?attr/colorOnSurfaceVariant" />
 
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/transcriptProgress"
@@ -95,7 +93,7 @@
 
             <Button
                 android:id="@+id/transcribeButton"
-                style="?attr/materialButtonOutlinedStyle"
+                style="@style/Widget.Material3.Button.TonalButton.Icon"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"

@@ -13,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.PopupMenu
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -26,16 +25,20 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import java.text.DateFormat
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.prauga.recorder.common.formatDuration
 import org.prauga.recorder.models.Recording
+import org.prauga.recorder.ui.EmptyState
+import org.prauga.recorder.ui.TextHeaderAdapter
 import org.prauga.recorder.viewmodels.RecordingsViewModel
 
 class TrashActivity : AppCompatActivity(R.layout.activity_list) {
@@ -49,14 +52,13 @@ class TrashActivity : AppCompatActivity(R.layout.activity_list) {
         setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setTitle(R.string.trash_title)
-        supportActionBar?.setSubtitle(R.string.trash_summary)
-        findViewById<View>(R.id.filterScrollView).isVisible = false
 
         val list = findViewById<RecyclerView>(R.id.listRecyclerView)
-        val empty = findViewById<TextView>(R.id.listEmptyTextView)
-        empty.setText(R.string.trash_empty)
+        val empty = EmptyState(this)
+        val loading = findViewById<CircularProgressIndicator>(R.id.listLoadingProgressBar)
+        val header = TextHeaderAdapter(R.string.trash_summary).apply { isShown = false }
         list.layoutManager = LinearLayoutManager(this)
-        list.adapter = adapter
+        list.adapter = ConcatAdapter(header, adapter)
         ViewCompat.setOnApplyWindowInsetsListener(list) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
@@ -66,10 +68,22 @@ class TrashActivity : AppCompatActivity(R.layout.activity_list) {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 model.trashed.collectLatest {
+                    if (it == null) {
+                        loading.show()
+                        return@collectLatest
+                    }
+                    loading.hide()
                     adapter.submitList(it)
-                    findViewById<ProgressBar>(R.id.listLoadingProgressBar).isVisible = false
-                    empty.isVisible = it.isEmpty()
-                    list.isVisible = it.isNotEmpty()
+                    header.isShown = it.isNotEmpty()
+                    if (it.isEmpty()) {
+                        empty.show(
+                            R.drawable.ic_delete,
+                            R.string.trash_empty,
+                            R.string.trash_summary,
+                        )
+                    } else {
+                        empty.hide()
+                    }
                     invalidateOptionsMenu()
                 }
             }
@@ -151,7 +165,6 @@ class TrashActivity : AppCompatActivity(R.layout.activity_list) {
                 itemView.findViewById<ImageView>(R.id.playImageView).apply {
                     setImageResource(R.drawable.ic_restore)
                     contentDescription = getString(R.string.trash_restore)
-                    setOnClickListener { restore(recording) }
                 }
                 itemView.setOnClickListener { restore(recording) }
                 itemView.findViewById<ImageView>(R.id.menuImageView).setOnClickListener { v ->

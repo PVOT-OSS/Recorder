@@ -3,98 +3,95 @@
      SPDX-FileCopyrightText: The LineageOS Project
      SPDX-License-Identifier: Apache-2.0
 -->
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="8dp">
+    android:layout_marginHorizontal="@dimen/pvot_spacing_s"
+    android:background="@drawable/row_background"
+    android:minHeight="72dp"
+    android:paddingVertical="@dimen/pvot_spacing_m"
+    android:paddingStart="@dimen/pvot_spacing_s">
 
     <ImageView
         android:id="@+id/playImageView"
-        style="@style/AppTheme.ImageButton"
-        android:contentDescription="@string/play"
-        android:src="@drawable/ic_play_circle"
         android:layout_width="40dp"
         android:layout_height="40dp"
-        android:paddingStart="2dp"
-        android:paddingEnd="2dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
+        android:background="@drawable/icon_circle"
+        android:importantForAccessibility="no"
+        android:scaleType="center"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="?attr/colorOnBackground" />
+        app:srcCompat="@drawable/ic_play_arrow"
+        app:tint="?attr/colorOnPrimaryContainer" />
 
-    <ImageView
-        android:id="@+id/favouriteImageView"
-        style="@style/AppTheme.ImageButton"
-        android:contentDescription="@string/favourite"
-        android:src="@drawable/ic_star_border"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/menuImageView"
+    <TextView
+        android:id="@+id/titleTextView"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:layout_marginStart="@dimen/pvot_spacing_l"
+        android:maxLines="2"
+        app:layout_constraintBottom_toTopOf="@id/dateTextView"
+        app:layout_constraintEnd_toStartOf="@id/favouriteImageView"
+        app:layout_constraintStart_toEndOf="@id/playImageView"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="?attr/colorOnBackground" />
-
-    <ImageView
-        android:id="@+id/menuImageView"
-        style="@style/AppTheme.ImageButton"
-        android:contentDescription="@string/list_item_menu"
-        android:tooltipText="@string/list_item_menu"
-        android:src="@drawable/ic_menu"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tint="?attr/colorOnBackground" />
+        app:layout_constraintVertical_chainStyle="packed"
+        tools:text="Recording name" />
 
     <TextView
         android:id="@+id/dateTextView"
         android:layout_width="0dp"
-        android:ellipsize="end"
-        android:singleLine="true"
-        android:layout_marginEnd="16dp"
-        app:layout_constraintEnd_toStartOf="@id/favouriteImageView"
         android:layout_height="wrap_content"
-        android:paddingTop="8dp"
-        android:layout_marginStart="16dp"
-        android:textColor="?android:attr/textColorSecondary"
+        android:ellipsize="end"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:layout_marginStart="@dimen/pvot_spacing_l"
+        android:layout_marginTop="2dp"
+        android:maxLines="1"
+        app:layout_constraintBottom_toTopOf="@id/snippetTextView"
+        app:layout_constraintEnd_toStartOf="@id/favouriteImageView"
         app:layout_constraintStart_toEndOf="@id/playImageView"
         app:layout_constraintTop_toBottomOf="@id/titleTextView"
-        tools:text="1970-01-01 · 3:45 · 1.2 MB" />
+        tools:text="3:45 · 3 Nov, 23:44 · 1.2 MB" />
 
     <TextView
         android:id="@+id/snippetTextView"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:paddingTop="4dp"
         android:ellipsize="end"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:layout_marginStart="@dimen/pvot_spacing_l"
+        android:layout_marginTop="@dimen/pvot_spacing_xs"
         android:maxLines="2"
-        android:textColor="?android:attr/textColorSecondary"
         android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/favouriteImageView"
         app:layout_constraintStart_toEndOf="@id/playImageView"
         app:layout_constraintTop_toBottomOf="@id/dateTextView"
         tools:text="…so his master fastened a bell round his neck…"
         tools:visibility="visible" />
 
-    <TextView
-        android:id="@+id/titleTextView"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:ellipsize="marquee"
-        android:singleLine="true"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="16sp"
-        app:layout_constraintStart_toEndOf="@id/playImageView"
+    <ImageView
+        android:id="@+id/favouriteImageView"
+        style="@style/AppTheme.ImageButton"
+        android:contentDescription="@string/favourite"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/menuImageView"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/favouriteImageView"
-        tools:text="Recording name" />
+        app:srcCompat="@drawable/ic_star_border" />
+
+    <ImageView
+        android:id="@+id/menuImageView"
+        style="@style/AppTheme.ImageButton"
+        android:contentDescription="@string/list_item_menu"
+        android:tooltipText="@string/list_item_menu"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:srcCompat="@drawable/ic_menu" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

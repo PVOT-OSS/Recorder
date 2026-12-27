@@ -49,7 +49,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         set(value) {
             if (!dragging) {
                 field = value.coerceIn(0, durationMs)
-                invalidate()
+                if (abs(xFor(field) - drawnPlayheadX) >= MIN_PLAYHEAD_STEP_PX) invalidate()
             }
         }
 
@@ -92,7 +92,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             color =
                 MaterialColors.getColor(
                     this@PlaybackWaveformView,
-                    MaterialR.attr.colorOutline,
+                    MaterialR.attr.colorOutlineVariant,
                 )
         }
     private val cursorPaint =
@@ -116,6 +116,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = playedPaint.color }
     private val rangePaint = Paint()
 
+    private var bars = FloatArray(0)
+    private var drawnPlayheadX = 0f
     private var dragging = false
     private var dragTarget = DRAG_POSITION
 
@@ -128,7 +130,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         this.amplitudes = amplitudes
         this.durationMs = max(durationMs, amplitudes.size.toLong() * WaveformSink.WINDOW_MS)
         if (selectionEndMs == 0L) selectionEndMs = this.durationMs
-        invalidate()
+        updateBars()
     }
 
     private fun xFor(ms: Long) =
@@ -144,8 +146,6 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     override fun onDraw(canvas: Canvas) {
         val top = paddingTop.toFloat()
         val bottom = (height - paddingBottom).toFloat()
-        val mid = (top + bottom) / 2
-        val half = (bottom - top) / 2
 
         for (range in ranges) {
             rangePaint.color = range.color
@@ -160,31 +160,36 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             canvas.drawRect(r - handleWidth / 2, top, r + handleWidth / 2, bottom, handlePaint)
         }
 
-        val bars = (contentWidth() / (barWidth + barGap)).toInt()
-        if (bars > 0 && amplitudes.isNotEmpty()) {
-            val progressX = xFor(positionMs)
-            for (b in 0 until bars) {
-                val from = (b.toLong() * amplitudes.size / bars).toInt()
-                val to = max(from + 1, ((b + 1).toLong() * amplitudes.size / bars).toInt())
-                var peak = 0
-                for (i in from until minOf(to, amplitudes.size)) {
-                    peak = max(peak, amplitudes[i].toInt() and WaveformSink.MAX_LEVEL)
-                }
-                val h = max(barWidth / 2, half * sqrt(peak / WaveformSink.MAX_LEVEL.toFloat()))
-                val x = paddingLeft + b * (barWidth + barGap) + barWidth / 2
-                canvas.drawLine(
-                    x,
-                    mid - h,
-                    x,
-                    mid + h,
-                    if (x <= progressX) playedPaint else restPaint,
-                )
-            }
-        }
-
-        val cx = xFor(positionMs)
-        canvas.drawLine(cx, top, cx, bottom, cursorPaint)
+        val playheadX = xFor(positionMs)
+        val played = bars.indices.step(COORDINATES).count { bars[it] <= playheadX } * COORDINATES
+        canvas.drawLines(bars, 0, played, playedPaint)
+        canvas.drawLines(bars, played, bars.size - played, restPaint)
+        canvas.drawLine(playheadX, top, playheadX, bottom, cursorPaint)
+        drawnPlayheadX = playheadX
     }
+
+    /** Lays the bars out once per size and recording, so moving the playhead stays cheap. */
+    private fun updateBars() {
+        val step = barWidth + barGap
+        val count = if (amplitudes.isEmpty()) 0 else (contentWidth() / step).toInt()
+        val middle = (paddingTop + height - paddingBottom) / 2f
+        val reach = (height - paddingTop - paddingBottom) / 2f - barWidth
+        bars = FloatArray(count * COORDINATES)
+        for (bar in 0 until count) {
+            val from = (bar.toLong() * amplitudes.size / count).toInt()
+            val to = max(from + 1, ((bar + 1L) * amplitudes.size / count).toInt())
+            var peak = 0
+            for (i in from until minOf(to, amplitudes.size)) {
+                peak = max(peak, amplitudes[i].toInt() and WaveformSink.MAX_LEVEL)
+            }
+            val half = max(barWidth / 2, reach * sqrt(peak / WaveformSink.MAX_LEVEL.toFloat()))
+            val x = paddingLeft + bar * step + barWidth / 2
+            floatArrayOf(x, middle - half, x, middle + half).copyInto(bars, bar * COORDINATES)
+        }
+        invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = updateBars()
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (durationMs == 0L) return false
@@ -274,6 +279,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     companion object {
+        private const val COORDINATES = 4
+        private const val MIN_PLAYHEAD_STEP_PX = 0.5f
         private const val BAR_GAP_DP = 1.5f
         private const val HANDLE_WIDTH_DP = 4
         private const val HANDLE_SLOP_DP = 24

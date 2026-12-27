@@ -7,11 +7,9 @@ package org.prauga.recorder.ui
 
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
-import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -23,8 +21,11 @@ import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -32,6 +33,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.R as MaterialR
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -84,6 +86,8 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
     private var userScrolledAt = 0L
 
     private val highlight = MaterialColors.getColor(root, MaterialR.attr.colorPrimaryContainer)
+    private val textColor = MaterialColors.getColor(root, MaterialR.attr.colorOnSurfaceVariant)
+    private val currentColor = MaterialColors.getColor(root, MaterialR.attr.colorOnSurface)
     private val searchHighlight =
         MaterialColors.getColor(root, MaterialR.attr.colorTertiaryContainer)
 
@@ -100,6 +104,15 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
     init {
         list.layoutManager = LinearLayoutManager(activity)
         list.adapter = adapter
+        // The highlight moves with every word; cross-fading the row each time makes it flicker
+        (list.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        ViewCompat.setOnApplyWindowInsetsListener(root.findViewById(R.id.transcriptRecyclerView)) {
+            v,
+            insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.updatePadding(bottom = bars.bottom + v.paddingTop)
+            insets
+        }
         list.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
@@ -392,12 +405,6 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
                             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
                         )
                     }
-                    spannable.setSpan(
-                        StyleSpan(Typeface.BOLD),
-                        0,
-                        spannable.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
                 }
                 if (query.isNotEmpty()) {
                     var from = segment.text.indexOf(query, ignoreCase = true)
@@ -411,6 +418,7 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
                         from = segment.text.indexOf(query, from + query.length, ignoreCase = true)
                     }
                 }
+                text.setTextColor(if (position == current) currentColor else textColor)
                 text.text = spannable
                 itemView.contentDescription = "${header.text}. ${segment.text}"
                 itemView.setOnClickListener {

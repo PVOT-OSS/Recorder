@@ -30,7 +30,7 @@ class RecordingSheet(
     private val sheet = root.findViewById<View>(R.id.recordingSheet)
     private val title = root.findViewById<TextView>(R.id.sheetTitleTextView)
     private val elapsed = root.findViewById<TextView>(R.id.sheetElapsedTextView)
-    private val waveform = root.findViewById<WaveFormView>(R.id.sheetWaveFormView)
+    private val waveform = root.findViewById<LevelWaveformView>(R.id.sheetWaveformView)
     private val transcript = root.findViewById<TextView>(R.id.sheetTranscriptTextView)
     private val pauseResume = root.findViewById<ImageButton>(R.id.sheetPauseResumeButton)
     private val stop = root.findViewById<FloatingActionButton>(R.id.sheetStopButton)
@@ -65,11 +65,9 @@ class RecordingSheet(
             behavior.isHideable = true
             behavior.isDraggable = true
             behavior.state = BottomSheetBehavior.STATE_HIDDEN
-            transcript.text = null
-            elapsed.text = DateUtils.formatElapsedTime(0)
-            waveform.setAmplitude(0)
             return
         }
+        if (previous == null || previous == UiStatus.READY) reset()
         behavior.isHideable = false
         behavior.isDraggable = false
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
@@ -78,7 +76,7 @@ class RecordingSheet(
         stop.isEnabled = !saving
         if (saving) {
             title.setText(R.string.recording_saving)
-            waveform.setAmplitude(0)
+            waveform.isPaused = true
             return
         }
         val paused = status == UiStatus.PAUSED
@@ -103,10 +101,18 @@ class RecordingSheet(
             pauseResume.setImageDrawable(drawable)
             (drawable as? AnimatedVectorDrawable)?.start()
         }
-        if (paused) waveform.setAmplitude(0)
+        waveform.isPaused = paused
     }
 
-    fun setAmplitude(amplitude: Int) = waveform.post { waveform.setAmplitude(amplitude) }
+    private fun reset() {
+        transcript.text = null
+        elapsed.text = DateUtils.formatElapsedTime(0)
+        waveform.clear()
+    }
+
+    fun setAmplitude(amplitude: Int) {
+        if (status == UiStatus.RECORDING) waveform.addPeak(amplitude)
+    }
 
     fun setElapsedTime(seconds: Long) {
         elapsed.text = DateUtils.formatElapsedTime(seconds)

@@ -70,6 +70,7 @@
     <string name="player_waveform">Playback position</string>
     <string name="player_speed">Playback speed</string>
     <string name="player_speed_value">%1$s×</string>
+    <string name="player_speed_label">Speed %1$s×</string>
     <string name="player_rewind">Back 5 seconds</string>
     <string name="player_forward">Forward 10 seconds</string>
     <string name="player_skip_silence">Skip silence</string>
@@ -91,7 +92,9 @@
     <string name="search_hint">Search titles, places, labels and words</string>
     <string name="filter_all">All</string>
     <string name="filter_favourites">Favourites</string>
+    <string name="list_empty_title">No recordings yet</string>
     <string name="list_no_results">No recordings match</string>
+    <string name="list_no_results_message">Try another word, or choose All</string>
 
     <!-- Import -->
     <string name="import_audio">Import audio</string>
@@ -103,6 +106,7 @@
     <!-- Trash -->
     <string name="trash_title">Trash</string>
     <string name="trash_empty">Trash is empty</string>
+    <string name="permissions_open_settings">Open settings</string>
     <string name="trash_empty_action">Empty trash</string>
     <string name="trash_summary">Deleted recordings are removed for good after 30 days</string>
     <string name="trash_move_message">The recording moves to the trash. You can restore it for 30 days</string>
@@ -138,6 +142,7 @@
     <string name="onboarding_private">Recordings, transcripts and labels stay on this phone. Nothing is uploaded</string>
     <string name="onboarding_transcription">Get live transcripts by downloading a speech model for your language. It runs offline</string>
     <string name="onboarding_search">Search across every word, place, label and sound you recorded</string>
+    <string name="onboarding_permissions">Next, Recorder asks for the microphone to record, and for notifications to show pause and stop while you use other apps</string>
     <string name="onboarding_done">Get started</string>
 
     <!-- Settings -->

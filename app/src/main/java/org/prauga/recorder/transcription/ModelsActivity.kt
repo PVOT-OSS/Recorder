@@ -12,7 +12,6 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
-import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -20,11 +19,13 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -35,6 +36,7 @@ import kotlinx.coroutines.withContext
 import org.prauga.recorder.R
 import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.common.toPercent
+import org.prauga.recorder.ui.TextHeaderAdapter
 import org.prauga.recorder.utils.PreferencesManager
 
 class ModelsActivity : AppCompatActivity(R.layout.activity_list) {
@@ -47,14 +49,10 @@ class ModelsActivity : AppCompatActivity(R.layout.activity_list) {
         setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setTitle(R.string.models_title)
-        supportActionBar?.setSubtitle(R.string.models_summary)
-        findViewById<View>(R.id.filterScrollView).isVisible = false
-        findViewById<ProgressBar>(R.id.listLoadingProgressBar).isVisible = false
 
         val list = findViewById<RecyclerView>(R.id.listRecyclerView)
-        list.isVisible = true
         list.layoutManager = LinearLayoutManager(this)
-        list.adapter = adapter
+        list.adapter = ConcatAdapter(TextHeaderAdapter(R.string.models_summary), adapter)
         ViewCompat.setOnApplyWindowInsetsListener(list) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
@@ -122,8 +120,7 @@ class ModelsActivity : AppCompatActivity(R.layout.activity_list) {
                     }
                 summary.text = describe(model, state)
                 bindProgress(state)
-                radio.isVisible = model.isSpeech
-                radio.isEnabled = installed
+                radio.isInvisible = !model.isSpeech || !installed
                 radio.isChecked =
                     installed && ModelManager.speechModel(itemView.context)?.id == model.id
                 itemView.setOnClickListener {

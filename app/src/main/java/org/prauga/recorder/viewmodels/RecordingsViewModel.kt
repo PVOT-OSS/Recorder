@@ -32,6 +32,8 @@ import org.prauga.recorder.utils.Utils
 class RecordingsViewModel(application: Application) : AndroidViewModel(application) {
     private val contentResolver = applicationContext.contentResolver
 
+    data class Listing(val recordings: List<Recording>, val isFiltered: Boolean)
+
     sealed interface Filter {
         data object All : Filter
 
@@ -46,15 +48,17 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
     private val allRecordings: StateFlow<List<Recording>?> =
         RecordingsRepository.recordings(applicationContext)
             .flowOn(Dispatchers.IO)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
 
     val labels: StateFlow<List<String>> =
         allRecordings
             .map { list -> list.orEmpty().flatMap { it.labels }.distinct().sorted() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), listOf())
 
-    val recordings: StateFlow<List<Recording>> =
+    /** What the list shows; null until the first load finishes. */
+    val recordings: StateFlow<Listing?> =
         combine(allRecordings.filterNotNull(), query, filter) { list, query, filter ->
+                val isFiltered = query.isNotBlank() || filter != Filter.All
                 val matches =
                     query
                         .trim()
@@ -62,31 +66,33 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
                         ?.let { RecordingsDatabase.get(applicationContext).search(it) }
                 val term = query.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
                 val db = RecordingsDatabase.get(applicationContext)
-                list
-                    .filter { recording ->
-                        (matches == null ||
-                            recording.id in matches ||
-                            recording.title.contains(query.trim(), ignoreCase = true)) &&
-                            when (filter) {
-                                Filter.All -> true
-                                Filter.Favourites -> recording.favourite
-                                is Filter.Label -> filter.name in recording.labels
-                            }
-                    }
-                    .map { recording ->
-                        if (matches == null || term.isEmpty()) recording
-                        else
-                            recording.copy(
-                                snippet = db.snippet(recording.id, term),
-                                snippetTerm = term,
-                            )
-                    }
+                val shown =
+                    list
+                        .filter { recording ->
+                            (matches == null ||
+                                recording.id in matches ||
+                                recording.title.contains(query.trim(), ignoreCase = true)) &&
+                                when (filter) {
+                                    Filter.All -> true
+                                    Filter.Favourites -> recording.favourite
+                                    is Filter.Label -> filter.name in recording.labels
+                                }
+                        }
+                        .map { recording ->
+                            if (matches == null || term.isEmpty()) recording
+                            else
+                                recording.copy(
+                                    snippet = db.snippet(recording.id, term),
+                                    snippetTerm = term,
+                                )
+                        }
+                Listing(shown, isFiltered)
             }
             .flowOn(Dispatchers.IO)
             .stateIn(
                 viewModelScope,
-                started = SharingStarted.WhileSubscribed(),
-                initialValue = listOf(),
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = null,
             )
 
     val inSelectionMode = MutableLiveData(false)
@@ -126,10 +132,10 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    val trashed: StateFlow<List<Recording>> =
+    val trashed: StateFlow<List<Recording>?> =
         RecordingsRepository.trashed(applicationContext)
             .flowOn(Dispatchers.IO)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), listOf())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     suspend fun deleteRecordings(vararg recordings: Recording) =
         deleteRecordings(*recordings.map { it.uri }.toTypedArray())
@@ -148,6 +154,7 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     companion object {
+        private const val STOP_TIMEOUT_MS = 5000L
         private const val LOG_TAG = "RecordingsViewModel"
     }
 }

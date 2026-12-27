@@ -11,23 +11,22 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.TypedValue
 import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.R as AppCompatR
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
-import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.Observer
@@ -38,10 +37,14 @@ import androidx.recyclerview.selection.SelectionTracker
 import androidx.recyclerview.selection.StorageStrategy
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.R as MaterialR
+import com.google.android.material.appbar.CollapsingToolbarLayout
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.progressindicator.CircularProgressIndicator
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
@@ -59,6 +62,7 @@ import org.prauga.recorder.models.Recording
 import org.prauga.recorder.models.UiStatus
 import org.prauga.recorder.repository.RecordingsRepository
 import org.prauga.recorder.service.RecorderConnection
+import org.prauga.recorder.ui.EmptyState
 import org.prauga.recorder.ui.LabelsDialog
 import org.prauga.recorder.ui.RecordingSheet
 import org.prauga.recorder.ui.RenameDialog
@@ -118,12 +122,15 @@ class RecorderActivity : AppCompatActivity() {
 
     // Views
     private val contentView by lazy { findViewById<View>(android.R.id.content) }
-    private val listEmptyTextView by lazy { findViewById<TextView>(R.id.listEmptyTextView) }
+    private val emptyState by lazy { EmptyState(this) }
     private val listLoadingProgressBar by lazy {
-        findViewById<ProgressBar>(R.id.listLoadingProgressBar)
+        findViewById<CircularProgressIndicator>(R.id.listLoadingProgressBar)
     }
     private val listRecyclerView by lazy { findViewById<RecyclerView>(R.id.listRecyclerView) }
-    private val toolbar by lazy { findViewById<Toolbar>(R.id.toolbar) }
+    private val collapsingToolbar by lazy {
+        findViewById<CollapsingToolbarLayout>(R.id.collapsingToolbar)
+    }
+    private val toolbar by lazy { findViewById<MaterialToolbar>(R.id.toolbar) }
 
     // Adapters
     private val recordingItemCallbacks =
@@ -341,16 +348,29 @@ class RecorderActivity : AppCompatActivity() {
         }
     }
 
-    private fun showRecordings(recordings: List<Recording>) {
-        recordingsAdapter.submitList(recordings)
-        listLoadingProgressBar.isVisible = false
-        val isFiltered =
-            model.query.value.isNotBlank() || model.filter.value != RecordingsViewModel.Filter.All
-        listEmptyTextView.setText(
-            if (isFiltered) R.string.list_no_results else R.string.list_error_empty
-        )
-        changeEmptyView(recordings.isEmpty())
-        if (recordings.isEmpty()) endSelectionMode()
+    private fun showRecordings(listing: RecordingsViewModel.Listing?) {
+        if (listing == null) {
+            listLoadingProgressBar.show()
+            return
+        }
+        listLoadingProgressBar.hide()
+        recordingsAdapter.submitList(listing.recordings)
+        when {
+            listing.recordings.isNotEmpty() -> emptyState.hide()
+            listing.isFiltered ->
+                emptyState.show(
+                    R.drawable.ic_search,
+                    R.string.list_no_results,
+                    R.string.list_no_results_message,
+                )
+            else ->
+                emptyState.show(
+                    R.drawable.ic_mic,
+                    R.string.list_empty_title,
+                    R.string.list_error_empty,
+                )
+        }
+        if (listing.recordings.isEmpty()) endSelectionMode()
     }
 
     private fun updateFilterChips(labels: List<String>) {
@@ -410,10 +430,37 @@ class RecorderActivity : AppCompatActivity() {
         }
     }
 
+    private val searchExpandListener =
+        object : MenuItem.OnActionExpandListener {
+            override fun onMenuItemActionExpand(item: MenuItem): Boolean {
+                setTitleFolds(false)
+                return true
+            }
+
+            override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
+                setTitleFolds(true)
+                return true
+            }
+        }
+
+    /** The large title makes no sense above a search field, so it goes away while searching. */
+    private fun setTitleFolds(folds: Boolean) {
+        val attribute =
+            if (folds) MaterialR.attr.collapsingToolbarLayoutMediumSize
+            else AppCompatR.attr.actionBarSize
+        val size = TypedValue()
+        theme.resolveAttribute(attribute, size, true)
+        collapsingToolbar.isTitleEnabled = folds
+        collapsingToolbar.updateLayoutParams {
+            height = TypedValue.complexToDimensionPixelSize(size.data, resources.displayMetrics)
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         super.onCreateOptionsMenu(menu)
         val inflater = menuInflater
         inflater.inflate(R.menu.menu_list, menu)
+        menu.findItem(R.id.action_search)?.setOnActionExpandListener(searchExpandListener)
         (menu.findItem(R.id.action_search)?.actionView as? SearchView)?.apply {
             queryHint = getString(R.string.search_hint)
             maxWidth = Int.MAX_VALUE
@@ -497,11 +544,6 @@ class RecorderActivity : AppCompatActivity() {
         endSelectionMode()
     }
 
-    private fun changeEmptyView(isEmpty: Boolean) {
-        listEmptyTextView.isVisible = isEmpty
-        listRecyclerView.isVisible = !isEmpty
-    }
-
     private fun promptDeleteAllRecordings() {
         if (recordingsAdapter.itemCount == 0) {
             return
@@ -527,7 +569,7 @@ class RecorderActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
         if (requestCode == PermissionManager.REQUEST_CODE) {
-            if (permissionManager.hasEssentialPermissions()) {
+            if (permissionManager.hasRecordAudioPermission()) {
                 toggleAfterPermissionRequest()
             } else {
                 permissionManager.onEssentialPermissionsDenied()

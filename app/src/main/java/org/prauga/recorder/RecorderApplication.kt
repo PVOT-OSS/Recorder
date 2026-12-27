@@ -6,7 +6,6 @@
 package org.prauga.recorder
 
 import android.app.Application
-import com.google.android.material.color.DynamicColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,9 +17,6 @@ import org.prauga.recorder.utils.PreferencesManager
 class RecorderApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-
-        // Observe dynamic colors changes
-        DynamicColors.applyToActivitiesIfAvailable(this)
 
         PreferencesManager.applyTheme(PreferencesManager(this).theme)
 

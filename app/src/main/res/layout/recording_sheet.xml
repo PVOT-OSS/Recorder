@@ -10,6 +10,8 @@
     style="@style/Widget.Material3.BottomSheet"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:gravity="center_horizontal"
     android:orientation="vertical"
     android:paddingHorizontal="24dp"
@@ -40,13 +42,12 @@
         android:textAppearance="?attr/textAppearanceDisplayMedium"
         tools:text="00:42" />
 
-    <org.prauga.recorder.ui.WaveFormView
-        android:id="@+id/sheetWaveFormView"
+    <org.prauga.recorder.ui.LevelWaveformView
+        android:id="@+id/sheetWaveformView"
         android:layout_width="match_parent"
-        android:layout_height="128dp"
-        android:layout_marginTop="8dp"
-        android:importantForAccessibility="no"
-        app:maxAudioValue="@integer/max_audio_value" />
+        android:layout_height="96dp"
+        android:layout_marginTop="@dimen/pvot_spacing_l"
+        android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/sheetTranscriptTextView"
@@ -57,15 +58,16 @@
         android:ellipsize="start"
         android:gravity="center_horizontal"
         android:maxLines="3"
-        android:minLines="3"
+        android:minLines="2"
         android:textAppearance="?attr/textAppearanceBodyLarge"
-        android:textColor="?android:attr/textColorSecondary"
+        android:textColor="?attr/colorOnSurfaceVariant"
         tools:text="and this is what is being said right now" />
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="@dimen/pvot_spacing_l"
+        android:clipChildren="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -73,22 +75,23 @@
             android:id="@+id/sheetPauseResumeButton"
             android:layout_width="64dp"
             android:layout_height="64dp"
-            android:layout_marginEnd="32dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/sheet_button_background"
             android:contentDescription="@string/pause"
-            android:src="@drawable/ic_pause"
+            app:srcCompat="@drawable/ic_pause"
             app:tint="?attr/colorOnSurface" />
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/sheetStopButton"
-            style="@style/Widget.Material3.FloatingActionButton.Large.Primary"
+            style="@style/AppTheme.RecordButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/pvot_spacing_section"
             android:contentDescription="@string/stop"
-            android:src="@drawable/ic_stop" />
+            android:tooltipText="@string/stop"
+            app:srcCompat="@drawable/ic_stop" />
 
         <Space
-            android:layout_width="96dp"
+            android:layout_width="64dp"
             android:layout_height="64dp" />
     </LinearLayout>
 </LinearLayout>

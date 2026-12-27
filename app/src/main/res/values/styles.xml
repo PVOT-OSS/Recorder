@@ -4,17 +4,32 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
-    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="AppTheme" parent="PvotTheme">
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
-        <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
-        <item name="alertDialogTheme">@style/Theme.Recorder.AlertDialog</item>
-        <item name="materialAlertDialogTheme">@style/Theme.Recorder.AlertDialog</item>
         <item name="windowActionModeOverlay">true</item>
+        <item name="actionModeStyle">@style/AppTheme.ActionMode</item>
+        <item name="chipStyle">@style/Widget.Material3.Chip.Filter</item>
+        <item name="preferenceTheme">@style/AppTheme.Preferences</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+
+    <style name="AppTheme.ActionMode" parent="Widget.Material3.ActionMode">
+        <item name="background">?android:attr/colorBackground</item>
+    </style>
+
+    <style name="AppTheme.AppBar" parent="Widget.Material3.AppBarLayout">
+        <item name="android:background">?android:attr/colorBackground</item>
+        <item name="liftOnScroll">false</item>
+        <item name="liftOnScrollColor">@null</item>
+        <item name="statusBarForeground">?android:attr/colorBackground</item>
+    </style>
+
+    <style name="AppTheme.FoldingTitle" parent="Widget.Material3.CollapsingToolbar.Medium">
+        <item name="contentScrim">@null</item>
+        <item name="statusBarScrim">@null</item>
+        <item name="expandedTitleTextAppearance">?attr/textAppearanceHeadlineMedium</item>
     </style>
 
     <style name="AppTheme.DialogActivity">
@@ -25,42 +40,44 @@
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
-    <style name="AppTheme.RecordTitle">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:paddingTop">24dp</item>
-        <item name="android:paddingBottom">24dp</item>
-        <item name="android:paddingStart">16dp</item>
-        <item name="android:paddingEnd">16dp</item>
-        <item name="android:textColor">?android:attr/colorAccent</item>
-        <item name="android:textSize">36sp</item>
-        <item name="android:maxLines">1</item>
+    <style name="AppTheme.Preferences" parent="PreferenceThemeOverlay.v14.Material">
+        <item name="switchPreferenceCompatStyle">@style/AppTheme.SwitchPreference</item>
     </style>
 
-    <style name="AppTheme.ImageButton">
-        <item name="android:layout_width">40dp</item>
-        <item name="android:layout_height">40dp</item>
-        <item name="android:paddingStart">8dp</item>
-        <item name="android:paddingEnd">8dp</item>
+    <style name="AppTheme.SwitchPreference" parent="Preference.SwitchPreferenceCompat.Material">
+        <item name="widgetLayout">@layout/preference_switch</item>
+    </style>
+
+    <style name="AppTheme.ImageButton" parent="">
+        <item name="android:layout_width">@dimen/pvot_touch_target</item>
+        <item name="android:layout_height">@dimen/pvot_touch_target</item>
+        <item name="android:padding">@dimen/pvot_spacing_m</item>
+        <item name="android:scaleType">center</item>
         <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="tint">?attr/colorOnSurfaceVariant</item>
     </style>
 
-    <style name="AppTheme.PlayerButton">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:layout_marginHorizontal">4dp</item>
-        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
-        <item name="android:tint">?attr/colorOnSurface</item>
+    <style name="AppTheme.PlayerButton" parent="AppTheme.ImageButton">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="tint">?attr/colorOnSurface</item>
     </style>
 
-    <style name="AppTheme.OnboardingPoint">
+    <style name="AppTheme.RecordButton" parent="Widget.Material3.FloatingActionButton.Large.Primary">
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="tint">?attr/colorOnPrimary</item>
+        <item name="shapeAppearance">@style/PvotShapeAppearance.Pill</item>
+        <item name="elevation">0dp</item>
+    </style>
+
+    <style name="AppTheme.OnboardingPoint" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">24dp</item>
-        <item name="android:drawablePadding">16dp</item>
-        <item name="android:drawableTint">?attr/colorPrimary</item>
+        <item name="android:layout_marginTop">@dimen/pvot_spacing_l</item>
+        <item name="android:drawablePadding">@dimen/pvot_spacing_l</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+        <item name="drawableTint">?attr/colorPrimary</item>
     </style>
 
     <style name="AppTheme.PopupMenuOverlapAnchor">
@@ -69,15 +86,8 @@
         <item name="android:dropDownHorizontalOffset">0dp</item>
     </style>
 
-    <!-- Action menu item style -->
     <style name="AppTheme.MenuItem">
         <item name="android:iconTint">?attr/colorOnSurface</item>
         <item name="iconTint">?attr/colorOnSurface</item>
-    </style>
-
-    <!-- Alert dialog theme. -->
-    <style name="Theme.Recorder.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="android:colorBackground">?attr/colorSurface</item>
-        <item name="dialogCornerRadius">16dp</item>
     </style>
 </resources>
