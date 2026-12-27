@@ -119,6 +119,7 @@ class RecorderActivity : AppCompatActivity() {
     private var hasRecordedAudio = false
     private var pendingAction: String? = null
     private var startJob: Job? = null
+    private var scrollToTop = false
 
     // Views
     private val contentView by lazy { findViewById<View>(android.R.id.content) }
@@ -355,7 +356,12 @@ class RecorderActivity : AppCompatActivity() {
             return
         }
         listLoadingProgressBar.hide()
-        recordingsAdapter.submitList(listing.recordings)
+        recordingsAdapter.submitList(listing.recordings) {
+            if (scrollToTop && !listing.isFiltered) {
+                scrollToTop = false
+                listRecyclerView.scrollToPosition(0)
+            }
+        }
         when {
             listing.recordings.isNotEmpty() -> emptyState.hide()
             listing.isFiltered ->
@@ -447,6 +453,7 @@ class RecorderActivity : AppCompatActivity() {
 
             override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
                 setTitleFolds(true)
+                scrollToTop = true
                 return true
             }
         }
@@ -468,13 +475,18 @@ class RecorderActivity : AppCompatActivity() {
         super.onCreateOptionsMenu(menu)
         val inflater = menuInflater
         inflater.inflate(R.menu.menu_list, menu)
-        menu.findItem(R.id.action_search)?.setOnActionExpandListener(searchExpandListener)
-        (menu.findItem(R.id.action_search)?.actionView as? SearchView)?.apply {
+        val searchItem = menu.findItem(R.id.action_search)
+        searchItem.setOnActionExpandListener(searchExpandListener)
+        val restoredQuery = model.query.value
+        (searchItem.actionView as? SearchView)?.apply {
             queryHint = getString(R.string.search_hint)
             maxWidth = Int.MAX_VALUE
-            if (model.query.value.isNotEmpty()) {
-                menu.findItem(R.id.action_search).expandActionView()
-                setQuery(model.query.value, false)
+            if (restoredQuery.isNotEmpty()) {
+                // Expanding while the menu is still being built loses the item's icon
+                toolbar.post {
+                    searchItem.expandActionView()
+                    setQuery(restoredQuery, false)
+                }
             }
             setOnQueryTextListener(
                 object : SearchView.OnQueryTextListener {
