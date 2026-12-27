@@ -7,7 +7,6 @@ package org.prauga.recorder.clip
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.media.MediaCodec
@@ -19,6 +18,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Surface
+import androidx.core.graphics.ColorUtils
+import com.prauga.pvot.designsystem.views.R as PvotR
 import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.max
@@ -83,7 +84,16 @@ object ClipExporter {
             try {
                 val frames = ((end - startMs) * FPS / MS_PER_SECOND).toInt().coerceAtLeast(1)
                 val renderer =
-                    Renderer(shape, dark, recording, waveform, startMs, end, segments, speakerName)
+                    Renderer(
+                        shape,
+                        Colors.of(context, dark),
+                        recording,
+                        waveform,
+                        startMs,
+                        end,
+                        segments,
+                        speakerName,
+                    )
                 encodeVideo(shape, frames, renderer, muxer, audioFormat, audio) {
                     onProgress(AUDIO_SHARE + (1 - AUDIO_SHARE) * it)
                 }
@@ -294,10 +304,29 @@ object ClipExporter {
         }
     }
 
+    private class Colors(val background: Int, val foreground: Int, val accent: Int) {
+        companion object {
+            fun of(context: Context, dark: Boolean) =
+                if (dark) {
+                    Colors(
+                        context.getColor(PvotR.color.pvot_background_dark),
+                        context.getColor(PvotR.color.pvot_on_background_dark),
+                        context.getColor(PvotR.color.pvot_primary_dark),
+                    )
+                } else {
+                    Colors(
+                        context.getColor(PvotR.color.pvot_background_light),
+                        context.getColor(PvotR.color.pvot_on_background_light),
+                        context.getColor(PvotR.color.pvot_primary_light),
+                    )
+                }
+        }
+    }
+
     @Suppress("MagicNumber") // Drawing proportions, relative to the frame
     private class Renderer(
         shape: Shape,
-        dark: Boolean,
+        private val colors: Colors,
         recording: Recording,
         private val waveform: ByteArray,
         private val startMs: Long,
@@ -308,27 +337,22 @@ object ClipExporter {
         private val width = shape.width.toFloat()
         private val height = shape.height.toFloat()
         private val unit = minOf(width, height) / 20f
-        private val background =
-            if (dark) Color.rgb(0x12, 0x14, 0x12) else Color.rgb(0xFB, 0xFD, 0xF6)
-        private val foreground = if (dark) Color.WHITE else Color.rgb(0x1A, 0x1C, 0x19)
-        private val accent = if (dark) Color.rgb(0x9C, 0xD6, 0x9C) else Color.rgb(0x3B, 0x69, 0x3D)
-        private val muted =
-            Color.argb(0x66, Color.red(foreground), Color.green(foreground), Color.blue(foreground))
+        private val muted = ColorUtils.setAlphaComponent(colors.foreground, 0x66)
         private val title = recording.title.substringBeforeLast('.')
         private val titlePaint =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = foreground
+                color = colors.foreground
                 textSize = unit * 1.1f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
         private val captionPaint =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = foreground
+                color = colors.foreground
                 textSize = unit * 1.2f
             }
         private val speakerPaint =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accent
+                color = colors.accent
                 textSize = unit * 0.8f
             }
         private val barPaint =
@@ -338,7 +362,7 @@ object ClipExporter {
             }
 
         fun draw(canvas: Canvas, fraction: Float) {
-            canvas.drawColor(background)
+            canvas.drawColor(colors.background)
             val margin = unit * 1.5f
             val titleText =
                 TextUtils.ellipsize(title, titlePaint, width - 2 * margin, TextUtils.TruncateAt.END)
@@ -359,7 +383,7 @@ object ClipExporter {
                     max(peak, waveform[i].toInt() and 0xFF)
                 val h = max(barPaint.strokeWidth / 2, half * sqrt(peak / 255f))
                 val x = margin + (width - 2 * margin) * (b + 0.5f) / bars
-                barPaint.color = if (b.toFloat() / bars <= fraction) accent else muted
+                barPaint.color = if (b.toFloat() / bars <= fraction) colors.accent else muted
                 canvas.drawLine(x, mid - h, x, mid + h, barPaint)
             }
 
