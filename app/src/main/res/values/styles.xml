@@ -9,6 +9,8 @@
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="windowActionModeOverlay">true</item>
         <item name="actionModeStyle">@style/AppTheme.ActionMode</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="toolbarStyle">@style/Widget.Material3.Toolbar</item>
         <item name="chipStyle">@style/Widget.Material3.Chip.Filter</item>
         <item name="preferenceTheme">@style/AppTheme.Preferences</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>

@@ -92,7 +92,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             color =
                 MaterialColors.getColor(
                     this@PlaybackWaveformView,
-                    MaterialR.attr.colorOutlineVariant,
+                    MaterialR.attr.colorOutline,
                 )
         }
     private val cursorPaint =
