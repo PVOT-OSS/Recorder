@@ -56,6 +56,21 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
             super.onOptionsItemSelected(item)
         }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val permissionManager = PermissionManager(this)
+        if (permissionManager.hasLocationPermission()) {
+            val fragment = supportFragmentManager.findFragmentById(R.id.settingsContainer)
+            (fragment as? SettingsFragment)?.enableLocationTagging()
+        } else {
+            permissionManager.onLocationPermissionDenied()
+        }
+    }
+
     class SettingsFragment : PreferenceFragmentCompat() {
         private val permissionManager by lazy { PermissionManager(requireActivity()) }
         private val preferences by lazy { PreferencesManager(requireContext()) }
@@ -132,12 +147,14 @@ class SettingsActivity : AppCompatActivity(R.layout.activity_settings) {
                 else -> getString(R.string.settings_microphone_other, device.productName)
             }
 
-        override fun onResume() {
-            super.onResume()
-            if (permissionManager.hasLocationPermission() && preferences.tagWithLocation) {
-                findPreference<SwitchPreferenceCompat>(PreferencesManager.PREF_TAG_WITH_LOCATION)
-                    ?.isChecked = true
-            }
+        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+            super.onViewCreated(view, savedInstanceState)
+            setDivider(null)
+        }
+
+        fun enableLocationTagging() {
+            findPreference<SwitchPreferenceCompat>(PreferencesManager.PREF_TAG_WITH_LOCATION)
+                ?.isChecked = true
         }
     }
 
