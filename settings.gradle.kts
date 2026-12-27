@@ -35,4 +35,6 @@ rootProject.name = "Recorder"
 
 include(":app")
 
+include(":quality:konsist")
+
 if (file("PvotLib/settings.gradle.kts").exists()) includeBuild("PvotLib")
