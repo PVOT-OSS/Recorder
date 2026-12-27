@@ -44,6 +44,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
+    implementation(libs.pvot.design.system.views)
     implementation(libs.vosk.android)
     implementation(variantOf(libs.jna) { artifactType("aar") })
     implementation(libs.tensorflow.lite)

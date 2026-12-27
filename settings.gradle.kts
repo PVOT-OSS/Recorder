@@ -25,9 +25,14 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://pvot-oss.github.io/PvotLib/maven") {
+            content { includeGroup("com.prauga.pvot") }
+        }
     }
 }
 
 rootProject.name = "Recorder"
 
 include(":app")
+
+if (file("PvotLib/settings.gradle.kts").exists()) includeBuild("PvotLib")
