@@ -8,19 +8,23 @@ package org.prauga.recorder.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Bundle
-import android.text.format.DateUtils
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.SeekBar
+import com.google.android.material.R as MaterialR
 import com.google.android.material.color.MaterialColors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 import org.prauga.recorder.audio.WaveformSink
+import org.prauga.recorder.common.formatDuration
 
 /** Static waveform of a recording with progress, seeking, an optional selection and tag ranges. */
+@Suppress("TooManyFunctions") // Drawing, touch and accessibility of one custom view
 class PlaybackWaveformView
 @JvmOverloads
 constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0) :
@@ -74,8 +78,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
     private val density = resources.displayMetrics.density
     private val barWidth = 2 * density
-    private val barGap = 1.5f * density
-    private val handleWidth = 4 * density
+    private val barGap = BAR_GAP_DP * density
+    private val handleWidth = HANDLE_WIDTH_DP * density
 
     private val playedPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -88,7 +92,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             color =
                 MaterialColors.getColor(
                     this@PlaybackWaveformView,
-                    com.google.android.material.R.attr.colorOutline,
+                    MaterialR.attr.colorOutline,
                 )
         }
     private val cursorPaint =
@@ -96,7 +100,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             color =
                 MaterialColors.getColor(
                     this@PlaybackWaveformView,
-                    com.google.android.material.R.attr.colorOnSurface,
+                    MaterialR.attr.colorOnSurface,
                 )
             strokeWidth = 2 * density
         }
@@ -105,9 +109,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             color =
                 MaterialColors.getColor(
                     this@PlaybackWaveformView,
-                    com.google.android.material.R.attr.colorPrimaryContainer,
+                    MaterialR.attr.colorPrimaryContainer,
                 )
-            alpha = 140
+            alpha = SELECTION_ALPHA
         }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = playedPaint.color }
     private val rangePaint = Paint()
@@ -164,9 +168,9 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 val to = max(from + 1, ((b + 1).toLong() * amplitudes.size / bars).toInt())
                 var peak = 0
                 for (i in from until minOf(to, amplitudes.size)) {
-                    peak = max(peak, amplitudes[i].toInt() and 0xFF)
+                    peak = max(peak, amplitudes[i].toInt() and WaveformSink.MAX_LEVEL)
                 }
-                val h = max(barWidth / 2, half * sqrt(peak / 255f))
+                val h = max(barWidth / 2, half * sqrt(peak / WaveformSink.MAX_LEVEL.toFloat()))
                 val x = paddingLeft + b * (barWidth + barGap) + barWidth / 2
                 canvas.drawLine(
                     x,
@@ -191,7 +195,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 dragging = true
                 dragTarget = DRAG_POSITION
                 if (selectionEnabled) {
-                    val slop = 24 * density
+                    val slop = HANDLE_SLOP_DP * density
                     val dl = abs(event.x - xFor(selectionStartMs))
                     val dr = abs(event.x - xFor(selectionEndMs))
                     if (dl < slop || dr < slop) {
@@ -244,18 +248,15 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     /** Edge handles would otherwise start the system back gesture. */
     private fun updateGestureExclusion() {
         systemGestureExclusionRects =
-            if (selectionEnabled) listOf(android.graphics.Rect(0, 0, width, height))
-            else emptyList()
+            if (selectionEnabled) listOf(Rect(0, 0, width, height)) else emptyList()
     }
 
     override fun performClick() = super.performClick()
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.className = "android.widget.SeekBar"
-        info.stateDescription =
-            "${DateUtils.formatElapsedTime(positionMs / 1000)} / " +
-                DateUtils.formatElapsedTime(durationMs / 1000)
+        info.className = SeekBar::class.java.name
+        info.stateDescription = "${formatDuration(positionMs)} / " + formatDuration(durationMs)
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
     }
@@ -273,6 +274,10 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     companion object {
+        private const val BAR_GAP_DP = 1.5f
+        private const val HANDLE_WIDTH_DP = 4
+        private const val HANDLE_SLOP_DP = 24
+        private const val SELECTION_ALPHA = 140
         private const val DRAG_POSITION = 0
         private const val DRAG_START = 1
         private const val DRAG_END = 2

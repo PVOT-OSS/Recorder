@@ -5,6 +5,8 @@
 
 package org.prauga.recorder.ui
 
+import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.Spanned
@@ -16,10 +18,12 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
@@ -28,6 +32,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.R as MaterialR
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
@@ -40,16 +45,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.prauga.recorder.PlayerActivity
 import org.prauga.recorder.R
+import org.prauga.recorder.common.formatDuration
+import org.prauga.recorder.common.toPercent
 import org.prauga.recorder.data.RecordingsDatabase
 import org.prauga.recorder.data.Segment
 import org.prauga.recorder.data.Tag
 import org.prauga.recorder.models.Recording
 import org.prauga.recorder.transcription.Keywords
 import org.prauga.recorder.transcription.ModelManager
+import org.prauga.recorder.transcription.ModelsActivity
 import org.prauga.recorder.transcription.SoundTagger
 import org.prauga.recorder.transcription.TranscriptionService
 
 /** The transcript under the player: follows playback, seeks on tap, edits and searches. */
+@Suppress("TooManyFunctions") // Playback, search, tags and editing of one transcript
 class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup) {
     private val root =
         LayoutInflater.from(activity).inflate(R.layout.transcript_pane, container, true)
@@ -74,10 +83,9 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
     private var match = -1
     private var userScrolledAt = 0L
 
-    private val highlight =
-        MaterialColors.getColor(root, com.google.android.material.R.attr.colorPrimaryContainer)
+    private val highlight = MaterialColors.getColor(root, MaterialR.attr.colorPrimaryContainer)
     private val searchHighlight =
-        MaterialColors.getColor(root, com.google.android.material.R.attr.colorTertiaryContainer)
+        MaterialColors.getColor(root, MaterialR.attr.colorTertiaryContainer)
 
     val hasTranscript
         get() = segments.isNotEmpty()
@@ -157,10 +165,7 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
             )
         }
         val group = activity.findViewById<ChipGroup>(R.id.tagChipGroup)
-        (0 until group.childCount)
-            .map { group.getChildAt(it) }
-            .filter { it.tag == SOUND_TAG }
-            .forEach { group.removeView(it) }
+        group.children.filter { it.tag == SOUND_TAG }.toList().forEach(group::removeView)
         notable
             .groupBy { it.label }
             .entries
@@ -171,7 +176,7 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
                         text = activity.getString(tagName(label))
                         tag = SOUND_TAG
                         chipBackgroundColor =
-                            android.content.res.ColorStateList.valueOf(
+                            ColorStateList.valueOf(
                                 ContextCompat.getColor(activity, tagColor(label))
                             )
                         setOnClickListener { activity.seekTo(ranges[next++ % ranges.size].startMs) }
@@ -203,10 +208,7 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
     /** Keyword chips above the waveform; tapping one finds it in the transcript. */
     private fun showKeywords() {
         val group = activity.findViewById<ChipGroup>(R.id.tagChipGroup)
-        (0 until group.childCount)
-            .map { group.getChildAt(it) }
-            .filter { it.tag == KEYWORD_TAG }
-            .forEach { group.removeView(it) }
+        group.children.filter { it.tag == KEYWORD_TAG }.toList().forEach(group::removeView)
         for (keyword in Keywords.extract(segments)) {
             group.addView(
                 Chip(activity).apply {
@@ -232,10 +234,10 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
         emptyText.text =
             when {
                 fraction != null ->
-                    activity.getString(R.string.transcript_working, (fraction * 100).toInt())
+                    activity.getString(R.string.transcript_working, fraction.toPercent())
                 else -> activity.getString(R.string.transcript_none)
             }
-        fraction?.let { progress.setProgressCompat((it * 100).toInt(), true) }
+        fraction?.let { progress.setProgressCompat(it.toPercent(), true) }
     }
 
     fun transcribe() {
@@ -243,9 +245,9 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
         if (ModelManager.speechModel(activity) == null) {
             Toast.makeText(activity, R.string.transcribe_no_model, Toast.LENGTH_SHORT).show()
             activity.startActivity(
-                android.content.Intent(
+                Intent(
                     activity,
-                    org.prauga.recorder.transcription.ModelsActivity::class.java,
+                    ModelsActivity::class.java,
                 )
             )
             return
@@ -336,7 +338,7 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
         val input = TextInputEditText(activity).apply { setText(segment.text) }
         val padding = (24 * activity.resources.displayMetrics.density).toInt()
         val frame =
-            android.widget.FrameLayout(activity).apply {
+            FrameLayout(activity).apply {
                 setPadding(padding, padding / 2, padding, 0)
                 addView(input)
             }
@@ -375,7 +377,7 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
                 header.text =
                     listOfNotNull(
                             speakerName(segment.speaker),
-                            PlayerActivity.format(segment.startMs),
+                            formatDuration(segment.startMs),
                         )
                         .joinToString(" · ")
                 val spannable = SpannableString(segment.text)
@@ -432,14 +434,13 @@ class TranscriptPane(private val activity: PlayerActivity, container: ViewGroup)
     /** Character offset of word [index] in the segment text, matching words in order. */
     private fun locate(segment: Segment, index: Int): Int {
         var from = 0
-        for (i in 0..index) {
-            val w = segment.words[i].text
-            val at = segment.text.indexOf(w, from)
-            if (at < 0) return -1
-            if (i == index) return at
-            from = at + w.length
+        var at = -1
+        for (word in segment.words.take(index + 1)) {
+            at = segment.text.indexOf(word.text, from)
+            if (at < 0) break
+            from = at + word.text.length
         }
-        return -1
+        return at
     }
 
     companion object {

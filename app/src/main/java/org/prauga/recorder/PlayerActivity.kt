@@ -12,7 +12,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.format.DateUtils
+import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -35,16 +35,23 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import java.text.DateFormat
 import java.text.DecimalFormat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.prauga.recorder.audio.AudioEditor
 import org.prauga.recorder.audio.WaveformExtractor
+import org.prauga.recorder.clip.ClipDialog
 import org.prauga.recorder.clip.ClipExporter
+import org.prauga.recorder.common.MS_PER_SECOND
+import org.prauga.recorder.common.formatDuration
 import org.prauga.recorder.models.Recording
 import org.prauga.recorder.playback.PlaybackService
 import org.prauga.recorder.repository.RecordingsRepository
@@ -58,6 +65,7 @@ import org.prauga.recorder.utils.PreferencesManager
 import org.prauga.recorder.utils.RecordIntentHelper
 import org.prauga.recorder.viewmodels.RecordingsViewModel
 
+@Suppress("TooManyFunctions") // One screen: lifecycle callbacks plus one function per menu action
 class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
     private val toolbar by lazy { findViewById<Toolbar>(R.id.toolbar) }
     private val subtitleTextView by lazy { findViewById<TextView>(R.id.subtitleTextView) }
@@ -110,9 +118,6 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
             }
         }
 
-    /** Called with the playback position on every tick; used by the transcript pane. */
-    var onPositionChanged: ((Long) -> Unit)? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -143,7 +148,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         waveformView.listener =
             object : PlaybackWaveformView.Listener {
                 override fun onScrub(positionMs: Long) {
-                    positionTextView.text = format(positionMs)
+                    positionTextView.text = formatDuration(positionMs)
                 }
 
                 override fun onSeek(positionMs: Long) {
@@ -151,13 +156,12 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
                 }
 
                 override fun onSelectionChanged(startMs: Long, endMs: Long) {
-                    onSelectionChangedListener?.invoke(startMs, endMs)
+                    updateSelectionText()
                 }
             }
 
         findViewById<Button>(R.id.trimButton).setOnClickListener { cut(AudioEditor.Mode.KEEP) }
         findViewById<Button>(R.id.removeButton).setOnClickListener { cut(AudioEditor.Mode.REMOVE) }
-        onSelectionChangedListener = { _, _ -> updateSelectionText() }
 
         val uri = intent.data ?: intent.getStringExtra(EXTRA_URI)?.let(Uri::parse)
         if (uri == null) {
@@ -179,14 +183,10 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
             )
             connect(recording)
             transcriptPane.bind(recording)
-            onRecordingLoaded?.invoke(recording)
         }
     }
 
-    var onRecordingLoaded: ((Recording) -> Unit)? = null
-
     val transcriptPane by lazy { TranscriptPane(this, findViewById(R.id.detailContainer)) }
-    var onSelectionChangedListener: ((Long, Long) -> Unit)? = null
 
     private fun bind(recording: Recording) {
         this.recording = recording
@@ -198,7 +198,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                 .format(recording.dateAdded)
         subtitleTextView.text = listOfNotNull(date, recording.locationName).joinToString(" · ")
-        durationTextView.text = format(recording.duration)
+        durationTextView.text = formatDuration(recording.duration)
         invalidateOptionsMenu()
     }
 
@@ -239,8 +239,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
     private fun applySkipSilence() {
         val enabled = preferences.skipSilence
         skipSilenceButton.isSelected = enabled
-        (skipSilenceButton as? com.google.android.material.button.MaterialButton)?.isChecked =
-            enabled
+        (skipSilenceButton as? MaterialButton)?.isChecked = enabled
         controller?.sendCustomCommand(
             SessionCommand(PlaybackService.COMMAND_SKIP_SILENCE, Bundle.EMPTY),
             bundleOf(PlaybackService.EXTRA_ENABLED to enabled),
@@ -285,9 +284,8 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         val controller = controller ?: return
         val position = controller.currentPosition
         waveformView.positionMs = position
-        positionTextView.text = format(position)
+        positionTextView.text = formatDuration(position)
         transcriptPane.onPosition(position)
-        onPositionChanged?.invoke(position)
     }
 
     fun seekTo(positionMs: Long) {
@@ -344,69 +342,103 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        val recording = recording ?: return super.onOptionsItemSelected(item)
+        val recording = recording
+        return when {
+            recording == null -> super.onOptionsItemSelected(item)
+            onTranscriptItem(item, recording) || onRecordingItem(item, recording) -> true
+            else -> super.onOptionsItemSelected(item)
+        }
+    }
+
+    private fun onTranscriptItem(item: MenuItem, recording: Recording): Boolean {
         when (item.itemId) {
-            android.R.id.home -> finish()
-            R.id.action_favourite ->
-                lifecycleScope.launch {
-                    RecordingsRepository.setFavourite(
-                        this@PlayerActivity,
-                        recording.id,
-                        !recording.favourite,
-                    )
-                    bind(recording.copy(favourite = !recording.favourite))
-                }
-            R.id.action_labels ->
-                lifecycleScope.launch {
-                    val known =
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            RecordingsRepository.knownLabels(this@PlayerActivity)
-                        }
-                    LabelsDialog.show(this@PlayerActivity, recording.labels, known) { labels ->
-                        lifecycleScope.launch {
-                            RecordingsRepository.setLabels(this@PlayerActivity, recording, labels)
-                            bind(recording.copy(labels = labels))
-                        }
-                    }
-                }
             R.id.action_transcribe -> transcriptPane.transcribe()
             R.id.action_search_transcript -> transcriptPane.showSearch(true)
             R.id.action_export_transcript -> exportTranscript(recording)
-            R.id.action_clip -> createClip(recording)
             R.id.action_summary -> showSummary()
-            R.id.action_edit -> setEditMode(!waveformView.selectionEnabled)
-            R.id.action_share ->
-                startActivity(RecordIntentHelper.getShareIntent(recording.uri, recording.mimeType))
-            R.id.action_rename ->
-                RenameDialog.show(
-                    this,
-                    recording.title.substringBeforeLast('.'),
-                    Keywords.suggestTitles(transcriptPane.transcript, recording.locationName),
-                ) { name ->
-                    lifecycleScope.launch {
-                        val newName = name + "." + recording.title.substringAfterLast('.', "m4a")
-                        model.renameRecording(recording, newName)
-                        bind(recording.copy(title = newName))
-                    }
-                }
-            R.id.action_delete ->
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.delete_title)
-                    .setMessage(R.string.trash_move_message)
-                    .setPositiveButton(R.string.delete) { _, _ ->
-                        lifecycleScope.launch {
-                            controller?.stop()
-                            controller?.clearMediaItems()
-                            model.deleteRecordings(recording)
-                            finish()
-                        }
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
-            else -> return onExtraMenuItem(item) || super.onOptionsItemSelected(item)
+            else -> return false
         }
         return true
     }
+
+    private fun onRecordingItem(item: MenuItem, recording: Recording): Boolean {
+        when (item.itemId) {
+            android.R.id.home -> finish()
+            R.id.action_favourite -> toggleFavourite(recording)
+            R.id.action_labels -> editLabels(recording)
+            R.id.action_clip -> ClipDialog(this).show(recording, clipRange(recording))
+            R.id.action_edit -> setEditMode(!waveformView.selectionEnabled)
+            R.id.action_share ->
+                startActivity(RecordIntentHelper.getShareIntent(recording.uri, recording.mimeType))
+            R.id.action_rename -> rename(recording)
+            R.id.action_delete -> confirmDelete(recording)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun toggleFavourite(recording: Recording) {
+        lifecycleScope.launch {
+            val favourite = !recording.favourite
+            RecordingsRepository.setFavourite(this@PlayerActivity, recording.id, favourite)
+            bind(recording.copy(favourite = favourite))
+        }
+    }
+
+    private fun editLabels(recording: Recording) {
+        lifecycleScope.launch {
+            val known =
+                withContext(Dispatchers.IO) {
+                    RecordingsRepository.knownLabels(this@PlayerActivity)
+                }
+            LabelsDialog.show(this@PlayerActivity, recording.labels, known) { labels ->
+                lifecycleScope.launch {
+                    RecordingsRepository.setLabels(this@PlayerActivity, recording, labels)
+                    bind(recording.copy(labels = labels))
+                }
+            }
+        }
+    }
+
+    private fun rename(recording: Recording) {
+        RenameDialog.show(
+            this,
+            recording.title.substringBeforeLast('.'),
+            Keywords.suggestTitles(transcriptPane.transcript, recording.locationName),
+        ) { name ->
+            lifecycleScope.launch {
+                val newName = name + "." + recording.title.substringAfterLast('.', "m4a")
+                model.renameRecording(recording, newName)
+                bind(recording.copy(title = newName))
+            }
+        }
+    }
+
+    private fun confirmDelete(recording: Recording) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.delete_title)
+            .setMessage(R.string.trash_move_message)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                lifecycleScope.launch {
+                    controller?.stop()
+                    controller?.clearMediaItems()
+                    model.deleteRecordings(recording)
+                    finish()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** The selection in edit mode, otherwise up to a clip's length from the playhead. */
+    private fun clipRange(recording: Recording): LongRange =
+        if (waveformView.selectionEnabled) {
+            waveformView.selectionStartMs..waveformView.selectionEndMs
+        } else {
+            val latest = (recording.duration - MS_PER_SECOND).coerceAtLeast(0)
+            val from = (controller?.currentPosition ?: 0L).coerceAtMost(latest)
+            from..minOf(recording.duration, from + ClipExporter.MAX_LENGTH_MS)
+        }
 
     private fun showSummary() {
         val moments = Keywords.summary(transcriptPane.transcript)
@@ -415,7 +447,10 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
             .setItems(
                 moments
                     .map { s ->
-                        listOfNotNull(format(s.startMs), transcriptPane.speakerName(s.speaker))
+                        listOfNotNull(
+                                formatDuration(s.startMs),
+                                transcriptPane.speakerName(s.speaker),
+                            )
                             .joinToString(" · ") + "\n" + s.text
                     }
                     .toTypedArray()
@@ -424,101 +459,6 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
             }
             .setPositiveButton(android.R.string.ok, null)
             .show()
-    }
-
-    private fun createClip(recording: Recording) {
-        val shapes = ClipExporter.Shape.entries
-        val labels =
-            arrayOf(
-                getString(R.string.clip_portrait),
-                getString(R.string.clip_landscape),
-                getString(R.string.clip_square),
-            )
-        var shape = 0
-        val dark = booleanArrayOf(true)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.clip_shape)
-            .setSingleChoiceItems(labels, 0) { _, which -> shape = which }
-            .setPositiveButton(R.string.clip_create) { _, _ ->
-                renderClip(recording, shapes[shape], dark[0])
-            }
-            .setNeutralButton(R.string.clip_dark, null)
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-            .also { dialog ->
-                val button = dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
-                fun label() {
-                    button.alpha = if (dark[0]) 1f else 0.5f
-                }
-                label()
-                button.setOnClickListener {
-                    dark[0] = !dark[0]
-                    label()
-                }
-            }
-    }
-
-    private fun renderClip(recording: Recording, shape: ClipExporter.Shape, dark: Boolean) {
-        val (start, end) =
-            if (waveformView.selectionEnabled) {
-                waveformView.selectionStartMs to waveformView.selectionEndMs
-            } else {
-                val from =
-                    (controller?.currentPosition ?: 0L).coerceAtMost(
-                        (recording.duration - 1000).coerceAtLeast(0)
-                    )
-                from to minOf(recording.duration, from + ClipExporter.MAX_LENGTH_MS)
-            }
-        val progress =
-            MaterialAlertDialogBuilder(this)
-                .setMessage(getString(R.string.clip_rendering, 0))
-                .setCancelable(false)
-                .show()
-        lifecycleScope.launch {
-            try {
-                val waveform =
-                    WaveformExtractor.load(this@PlayerActivity, recording.id, recording.uri)
-                val file =
-                    ClipExporter.export(
-                        this@PlayerActivity,
-                        recording,
-                        waveform,
-                        start,
-                        end,
-                        transcriptPane.transcript,
-                        transcriptPane::speakerName,
-                        shape,
-                        dark,
-                    ) { fraction ->
-                        runOnUiThread {
-                            progress.setMessage(
-                                getString(R.string.clip_rendering, (fraction * 100).toInt())
-                            )
-                        }
-                    }
-                val uri =
-                    androidx.core.content.FileProvider.getUriForFile(
-                        this@PlayerActivity,
-                        "$packageName.exports",
-                        file,
-                    )
-                startActivity(
-                    Intent.createChooser(
-                        Intent(Intent.ACTION_SEND)
-                            .setType("video/mp4")
-                            .putExtra(Intent.EXTRA_STREAM, uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            .also { it.clipData = android.content.ClipData.newRawUri(null, uri) },
-                        null,
-                    )
-                )
-            } catch (e: Exception) {
-                android.util.Log.e("PlayerActivity", "Clip failed", e)
-                Toast.makeText(this@PlayerActivity, R.string.clip_failed, Toast.LENGTH_SHORT).show()
-            } finally {
-                progress.dismiss()
-            }
-        }
     }
 
     private fun exportTranscript(recording: Recording) {
@@ -555,8 +495,8 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         findViewById<TextView>(R.id.selectionTextView).text =
             getString(
                 R.string.edit_selection,
-                format(waveformView.selectionStartMs),
-                format(waveformView.selectionEndMs),
+                formatDuration(waveformView.selectionStartMs),
+                formatDuration(waveformView.selectionEndMs),
             )
     }
 
@@ -570,20 +510,7 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
                     .setCancelable(false)
                     .show()
             lifecycleScope.launch {
-                val uri =
-                    try {
-                        AudioEditor.cut(
-                            this@PlayerActivity,
-                            recording,
-                            waveformView.selectionStartMs,
-                            waveformView.selectionEndMs,
-                            mode,
-                            name,
-                        )
-                    } catch (e: Exception) {
-                        android.util.Log.e("PlayerActivity", "Edit failed", e)
-                        null
-                    }
+                val uri = saveCut(recording, mode, name)
                 progress.dismiss()
                 if (uri == null) {
                     Toast.makeText(this@PlayerActivity, R.string.edit_failed, Toast.LENGTH_SHORT)
@@ -595,18 +522,34 @@ class PlayerActivity : AppCompatActivity(R.layout.activity_player) {
         }
     }
 
-    /** Hook for menu items added by later features (edit, transcript export, clips). */
-    var extraMenuHandler: ((MenuItem) -> Boolean)? = null
-
-    private fun onExtraMenuItem(item: MenuItem) = extraMenuHandler?.invoke(item) == true
+    @Suppress("TooGenericExceptionCaught") // Codecs and muxers fail in vendor-specific ways
+    private suspend fun saveCut(
+        recording: Recording,
+        mode: AudioEditor.Mode,
+        name: String,
+    ): String? =
+        try {
+            AudioEditor.cut(
+                this,
+                recording,
+                waveformView.selectionStartMs,
+                waveformView.selectionEndMs,
+                mode,
+                name,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Edit failed", e)
+            null
+        }
 
     companion object {
+        private const val TAG = "PlayerActivity"
         private const val TICK_MS = 50L
         private const val EXTRA_URI = "uri"
         private val SPEEDS = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
         private val speedFormat = DecimalFormat("0.##")
-
-        fun format(ms: Long): String = DateUtils.formatElapsedTime(ms / 1000)
 
         fun intent(context: Context, uri: Uri) =
             Intent(context, PlayerActivity::class.java).setData(uri)

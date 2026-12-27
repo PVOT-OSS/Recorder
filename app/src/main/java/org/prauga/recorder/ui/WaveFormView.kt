@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
 import androidx.annotation.ColorInt
+import com.google.android.material.R as MaterialR
 import com.google.android.material.color.MaterialColors
 import kotlin.math.pow
 import kotlin.math.sin
@@ -54,8 +55,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 
         phaseShift = ta.getFloat(R.styleable.WaveFormView_defaultPhaseShift, DEFAULT_PHASE_SHIFT)
 
-        wavesColor =
-            MaterialColors.getColor(this, com.google.android.material.R.attr.colorSecondary)
+        wavesColor = MaterialColors.getColor(this, MaterialR.attr.colorSecondary)
 
         paint = Paint()
         paint.color = wavesColor
