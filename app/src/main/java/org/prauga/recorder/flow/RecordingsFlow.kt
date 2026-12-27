@@ -40,15 +40,15 @@ class RecordingsFlow(val context: Context, private val trashed: Boolean = false)
     }
 
     override fun flowData() =
-        flowCursor().mapEachRow(projection) { it, indexCache ->
+        flowCursor().mapEachRow(projection) { cursor, indexCache ->
             var i = 0
 
-            val id = it.getLong(indexCache[i++])
-            val displayName = it.getString(indexCache[i++])
-            val dateAdded = it.getLong(indexCache[i++])
-            val duration = it.getLong(indexCache[i++])
-            val mimeType = it.getString(indexCache[i++]) ?: ""
-            val size = it.getLong(indexCache[i++])
+            val id = cursor.getLong(indexCache[i++])
+            val displayName = cursor.getString(indexCache[i++])
+            val dateAdded = cursor.getLong(indexCache[i++])
+            val duration = cursor.getLong(indexCache[i++])
+            val mimeType = cursor.getString(indexCache[i++]) ?: ""
+            val size = cursor.getLong(indexCache[i++])
 
             val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
 

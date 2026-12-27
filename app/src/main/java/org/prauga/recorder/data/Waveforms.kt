@@ -8,7 +8,7 @@ package org.prauga.recorder.data
 import android.content.Context
 import java.io.File
 
-/** Stored waveforms: one byte per [org.prauga.recorder.audio.WaveformSink.WINDOW_MS] of audio. */
+/** Stored waveforms: one byte per `WaveformSink.WINDOW_MS` of audio. */
 object Waveforms {
     private fun dir(context: Context) = File(context.filesDir, "waveforms").apply { mkdirs() }
 

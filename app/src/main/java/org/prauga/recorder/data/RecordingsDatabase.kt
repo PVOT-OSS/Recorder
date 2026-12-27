@@ -10,10 +10,12 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.getDoubleOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+@Suppress("TooManyFunctions") // One function per query
 class RecordingsDatabase private constructor(context: Context) :
     SQLiteOpenHelper(context, NAME, null, VERSION) {
     private val _changes = MutableStateFlow(0L)
@@ -144,14 +146,15 @@ class RecordingsDatabase private constructor(context: Context) :
             .use { c ->
                 buildList {
                     while (c.moveToNext()) {
+                        var column = 0
                         add(
                             Segment(
-                                id = c.getLong(0),
-                                startMs = c.getLong(1),
-                                endMs = c.getLong(2),
-                                text = c.getString(3),
-                                words = Word.decode(c.getString(4)),
-                                speaker = c.getInt(5),
+                                id = c.getLong(column++),
+                                startMs = c.getLong(column++),
+                                endMs = c.getLong(column++),
+                                text = c.getString(column++),
+                                words = Word.decode(c.getString(column++)),
+                                speaker = c.getInt(column),
                             )
                         )
                     }
@@ -200,7 +203,15 @@ class RecordingsDatabase private constructor(context: Context) :
             .use { c ->
                 buildList {
                     while (c.moveToNext()) {
-                        add(Tag(c.getLong(0), c.getLong(1), c.getString(2), c.getFloat(3)))
+                        var column = 0
+                        add(
+                            Tag(
+                                startMs = c.getLong(column++),
+                                endMs = c.getLong(column++),
+                                label = c.getString(column++),
+                                score = c.getFloat(column),
+                            )
+                        )
                     }
                 }
             }
@@ -310,16 +321,18 @@ class RecordingsDatabase private constructor(context: Context) :
 
     fun delete(id: Long) = retainOnly(metadata().keys + indexedIds() - id)
 
-    private fun Cursor.toMetadata() =
-        RecordingMetadata(
-            id = getLong(0),
-            favourite = getInt(1) != 0,
-            labels = getString(2).split(LABEL_SEPARATOR).filter { it.isNotBlank() },
-            locationName = getString(3),
-            latitude = if (isNull(4)) null else getDouble(4),
-            longitude = if (isNull(5)) null else getDouble(5),
-            quality = getString(6),
+    private fun Cursor.toMetadata(): RecordingMetadata {
+        var column = 0
+        return RecordingMetadata(
+            id = getLong(column++),
+            favourite = getInt(column++) != 0,
+            labels = getString(column++).split(LABEL_SEPARATOR).filter { it.isNotBlank() },
+            locationName = getString(column++),
+            latitude = getDoubleOrNull(column++),
+            longitude = getDoubleOrNull(column++),
+            quality = getString(column),
         )
+    }
 
     private fun Segment.toValues(id: Long) =
         ContentValues().apply {

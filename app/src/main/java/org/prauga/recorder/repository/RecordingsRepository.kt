@@ -23,13 +23,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import org.prauga.recorder.audio.WaveformSink
+import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.data.RecordingsDatabase
 import org.prauga.recorder.data.Waveforms
 import org.prauga.recorder.flow.RecordingsFlow
 import org.prauga.recorder.models.Recording
 
+@Suppress("TooManyFunctions") // The one entry point to recordings and their metadata
 object RecordingsRepository {
-    private val LOG_TAG = this::class.simpleName!!
+    private const val LOG_TAG = "RecordingsRepository"
 
     private const val ARTIST = "Recorder"
 
@@ -69,16 +71,17 @@ object RecordingsRepository {
                 )
             context.contentResolver.query(uri, projection, null, null, null)?.use { c ->
                 if (!c.moveToFirst()) return@use null
-                val id = c.getLong(0)
+                var column = 0
+                val id = c.getLong(column++)
                 val m = RecordingsDatabase.get(context).metadata(id)
                 Recording.fromMediaStore(
                         ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id),
-                        c.getString(1),
-                        c.getLong(2),
-                        c.getLong(3),
+                        c.getString(column++),
+                        c.getLong(column++),
+                        c.getLong(column++),
                         id,
-                        c.getString(4) ?: "",
-                        c.getLong(5),
+                        c.getString(column++).orEmpty(),
+                        c.getLong(column),
                     )
                     .copy(favourite = m.favourite, labels = m.labels, locationName = m.locationName)
             }
@@ -138,7 +141,7 @@ object RecordingsRepository {
                 } ?: return@withContext null
                 addRecordingToContentProvider(context, file, mimeType)
             } catch (e: IOException) {
-                Log.e(LOG_TAG, "Failed to import $source", e)
+                Log.e(LOG_TAG, "Failed to import a document", e)
                 file.delete()
                 null
             }
@@ -188,7 +191,7 @@ object RecordingsRepository {
                     buildCv(file, mimeType),
                 )
                     ?: run {
-                        Log.e(LOG_TAG, "Failed to insert ${file.absoluteFile}")
+                        Log.e(LOG_TAG, "Failed to insert a recording")
 
                         return@withContext null
                     }
@@ -206,11 +209,7 @@ object RecordingsRepository {
                     RecordingsDatabase.get(context).let { db ->
                         db.upsert(db.metadata(id).copy(quality = quality))
                     }
-                    try {
-                        file.delete()
-                    } catch (e: IOException) {
-                        Log.w(LOG_TAG, "Failed to delete tmp file")
-                    }
+                    if (!file.delete()) Log.w(LOG_TAG, "Failed to delete tmp file")
 
                     uri.toString()
                 }
@@ -230,7 +229,7 @@ object RecordingsRepository {
             put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
             put(MediaStore.Audio.Media.ARTIST, ARTIST)
             put(MediaStore.Audio.Media.ALBUM, ALBUM)
-            put(MediaStore.Audio.Media.DATE_ADDED, System.currentTimeMillis() / 1000L)
+            put(MediaStore.Audio.Media.DATE_ADDED, System.currentTimeMillis() / MS_PER_SECOND)
             put(
                 MediaStore.Audio.Media.RELATIVE_PATH,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

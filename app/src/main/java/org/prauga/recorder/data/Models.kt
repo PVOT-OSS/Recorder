@@ -17,6 +17,7 @@ data class RecordingMetadata(
 
 data class Word(val startMs: Long, val endMs: Long, val text: String) {
     companion object {
+        private const val FIELD_COUNT = 3
         private const val FIELD = '\u001f'
         private const val RECORD = '\u001e'
 
@@ -31,7 +32,7 @@ data class Word(val startMs: Long, val endMs: Long, val text: String) {
                 .filter { it.isNotEmpty() }
                 .mapNotNull {
                     val parts = it.split(FIELD)
-                    if (parts.size != 3) {
+                    if (parts.size != FIELD_COUNT) {
                         return@mapNotNull null
                     }
                     Word(parts[0].toLong(), parts[1].toLong(), parts[2])

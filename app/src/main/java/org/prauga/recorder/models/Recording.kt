@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Parcel
 import android.os.Parcelable
 import java.util.Date
+import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.ext.readParcelable
 
 data class Recording(
@@ -30,15 +31,15 @@ data class Recording(
     constructor(
         parcel: Parcel
     ) : this(
-        parcel.readParcelable(Uri::class)!!,
-        parcel.readString()!!,
+        requireNotNull(parcel.readParcelable(Uri::class)),
+        parcel.readString().orEmpty(),
         Date(parcel.readLong()),
         parcel.readLong(),
         parcel.readLong(),
-        parcel.readString()!!,
+        parcel.readString().orEmpty(),
         parcel.readLong(),
         parcel.readInt() != 0,
-        parcel.createStringArrayList()!!,
+        parcel.createStringArrayList().orEmpty(),
         parcel.readString(),
         parcel.readString(),
         parcel.readString(),
@@ -74,6 +75,6 @@ data class Recording(
             id: Long = 0,
             mimeType: String = "",
             size: Long = 0,
-        ) = Recording(uri, title, Date(dateAdded * 1000), duration, id, mimeType, size)
+        ) = Recording(uri, title, Date(dateAdded * MS_PER_SECOND), duration, id, mimeType, size)
     }
 }
