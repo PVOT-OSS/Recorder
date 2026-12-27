@@ -29,18 +29,25 @@
         android:orientation="horizontal"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-        <LinearLayout
-            android:id="@+id/playerPane"
-            android:clipChildren="false"
+        <androidx.core.widget.NestedScrollView
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
+            android:layout_height="match_parent"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:paddingHorizontal="@dimen/pvot_spacing_l">
+            android:clipToPadding="false"
+            android:paddingBottom="@dimen/pvot_spacing_section">
 
-            <include layout="@layout/player_pane" />
-        </LinearLayout>
+            <LinearLayout
+                android:id="@+id/playerPane"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:clipChildren="false"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/pvot_spacing_l">
+
+                <include layout="@layout/player_pane" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
         <FrameLayout
             android:id="@+id/detailContainer"

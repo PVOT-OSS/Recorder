@@ -51,7 +51,7 @@
         android:textColor="?attr/colorOnSurfaceVariant"
         android:layout_marginStart="@dimen/pvot_spacing_l"
         android:layout_marginTop="2dp"
-        android:maxLines="1"
+        android:maxLines="2"
         app:layout_constraintBottom_toTopOf="@id/snippetTextView"
         app:layout_constraintEnd_toStartOf="@id/favouriteImageView"
         app:layout_constraintStart_toEndOf="@id/playImageView"

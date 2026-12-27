@@ -29,7 +29,7 @@
     </style>
 
     <style name="AppTheme.FoldingTitle" parent="Widget.Material3.CollapsingToolbar.Medium">
-        <item name="contentScrim">@null</item>
+        <item name="contentScrim">?android:attr/colorBackground</item>
         <item name="statusBarScrim">@null</item>
         <item name="expandedTitleTextAppearance">?attr/textAppearanceHeadlineMedium</item>
     </style>
