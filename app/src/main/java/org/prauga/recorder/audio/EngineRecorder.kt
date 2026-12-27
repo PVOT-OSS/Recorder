@@ -47,15 +47,17 @@ class EngineRecorder(
     }
 
     override fun pauseRecording(): Boolean {
-        if (paused) return false
-        capture?.pause() ?: return false
+        val capture = capture
+        if (paused || capture == null) return false
+        capture.pause()
         paused = true
         return true
     }
 
     override fun resumeRecording(): Boolean {
-        if (!paused) return false
-        capture?.resume() ?: return false
+        val capture = capture
+        if (!paused || capture == null) return false
+        capture.resume()
         paused = false
         return true
     }

@@ -29,13 +29,13 @@ class WavSink(private val file: File) : PcmSink {
 
     override fun onPcm(buffer: ShortArray, count: Int) {
         val out = out ?: return
-        if (bytes.size < count * 2) {
-            bytes = ByteArray(count * 2)
+        if (bytes.size < count * BYTES_PER_SAMPLE) {
+            bytes = ByteArray(count * BYTES_PER_SAMPLE)
         }
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(buffer, 0, count)
-        out.write(bytes, 0, count * 2)
-        dataBytes += count * 2
-        val byteRate = format.sampleRate * format.channels * 2L
+        out.write(bytes, 0, count * BYTES_PER_SAMPLE)
+        dataBytes += count * BYTES_PER_SAMPLE
+        val byteRate = format.sampleRate * format.channels * BYTES_PER_SAMPLE.toLong()
         if (dataBytes - lastHeaderAt >= byteRate) {
             lastHeaderAt = dataBytes
             writeSizes(out, dataBytes)
@@ -53,22 +53,29 @@ class WavSink(private val file: File) : PcmSink {
 
     companion object {
         const val HEADER_SIZE = 44
+        const val CHANNELS_OFFSET = 22
+        const val SAMPLE_RATE_OFFSET = 24
+        private const val RIFF_SIZE_OFFSET = 4L
+        private const val DATA_SIZE_OFFSET = 40L
+        private const val RIFF_PREFIX_SIZE = 8
+        private const val FMT_CHUNK_SIZE = 16
+        private const val FORMAT_PCM: Short = 1
 
         fun header(format: PcmFormat, dataBytes: Long): ByteArray =
             ByteBuffer.allocate(HEADER_SIZE)
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .apply {
                     put("RIFF".toByteArray())
-                    putInt((dataBytes + 36).toInt())
+                    putInt((dataBytes + HEADER_SIZE - RIFF_PREFIX_SIZE).toInt())
                     put("WAVE".toByteArray())
                     put("fmt ".toByteArray())
-                    putInt(16)
-                    putShort(1)
+                    putInt(FMT_CHUNK_SIZE)
+                    putShort(FORMAT_PCM)
                     putShort(format.channels.toShort())
                     putInt(format.sampleRate)
-                    putInt(format.sampleRate * format.channels * 2)
-                    putShort((format.channels * 2).toShort())
-                    putShort(16)
+                    putInt(format.sampleRate * format.channels * BYTES_PER_SAMPLE)
+                    putShort((format.channels * BYTES_PER_SAMPLE).toShort())
+                    putShort(Short.SIZE_BITS.toShort())
                     put("data".toByteArray())
                     putInt(dataBytes.toInt())
                 }
@@ -76,10 +83,10 @@ class WavSink(private val file: File) : PcmSink {
 
         fun writeSizes(out: RandomAccessFile, dataBytes: Long) {
             val pos = out.filePointer
-            val b = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
-            out.seek(4)
-            out.write(b.putInt(0, (dataBytes + 36).toInt()).array())
-            out.seek(40)
+            val b = ByteBuffer.allocate(Int.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            out.seek(RIFF_SIZE_OFFSET)
+            out.write(b.putInt(0, (dataBytes + HEADER_SIZE - RIFF_PREFIX_SIZE).toInt()).array())
+            out.seek(DATA_SIZE_OFFSET)
             out.write(b.putInt(0, dataBytes.toInt()).array())
             out.seek(pos)
         }

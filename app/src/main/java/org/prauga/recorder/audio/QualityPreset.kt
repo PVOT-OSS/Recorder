@@ -5,6 +5,7 @@
 
 package org.prauga.recorder.audio
 
+@Suppress("MagicNumber") // The table is the definition of the presets
 enum class QualityPreset(
     val key: String,
     val sampleRate: Int,

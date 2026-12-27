@@ -8,6 +8,7 @@ package org.prauga.recorder.audio
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
+import org.prauga.recorder.common.MS_PER_SECOND
 
 /**
  * Tracks the live peak for the UI and writes one byte (peak / 128) per [WINDOW_MS] to
@@ -24,7 +25,7 @@ class WaveformSink(private val file: File) : PcmSink {
     private var windowPeak = 0
 
     override fun onStart(format: PcmFormat) {
-        windowSamples = format.sampleRate * format.channels * WINDOW_MS / 1000
+        windowSamples = format.sampleRate * format.channels * WINDOW_MS / MS_PER_SECOND.toInt()
         out = FileOutputStream(waveformFor(file))
     }
 
@@ -35,7 +36,7 @@ class WaveformSink(private val file: File) : PcmSink {
             if (v > peak) peak = v
             if (v > windowPeak) windowPeak = v
             if (++inWindow >= windowSamples) {
-                out?.write(minOf(windowPeak / 128, 255))
+                out?.write(toByteLevel(windowPeak))
                 inWindow = 0
                 windowPeak = 0
             }
@@ -51,6 +52,11 @@ class WaveformSink(private val file: File) : PcmSink {
 
     companion object {
         const val WINDOW_MS = 50
+        const val MAX_LEVEL = 0xFF
+        private const val PEAK_PER_LEVEL = 128
+
+        /** A 16-bit sample peak as the single byte the waveform files store. */
+        fun toByteLevel(peak: Int) = minOf(peak / PEAK_PER_LEVEL, MAX_LEVEL)
 
         fun waveformFor(file: File) = File(file.parentFile, file.name + ".waveform")
     }

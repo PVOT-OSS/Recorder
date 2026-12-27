@@ -12,6 +12,8 @@ import android.util.Log
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CancellationException
+import org.prauga.recorder.common.US_PER_SECOND
 import org.prauga.recorder.repository.RecordingsRepository
 
 /**
@@ -26,36 +28,40 @@ object RecordingRepair {
 
     suspend fun repairAll(context: Context): Int {
         val dir = recordingsDir(context) ?: return 0
-        var repaired = 0
-        val files =
-            dir.listFiles()?.filter { it.extension == "wav" || it.extension == "m4a" } ?: return 0
-        for (file in files) {
-            try {
-                val mimeType =
-                    when (file.extension) {
-                        "wav" -> repairWav(file).let { QualityPreset.LOSSLESS.mimeType }
-                        else -> repairM4a(file).let { QualityPreset.STANDARD.mimeType }
-                    }
-                if (
-                    file.length() > 0 &&
-                        RecordingsRepository.addRecordingToContentProvider(
-                            context,
-                            file,
-                            mimeType,
-                        ) != null
-                ) {
-                    repaired++
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to repair ${file.name}", e)
-            }
-        }
-        dir.listFiles()
-            ?.filter { it.extension == "adts" || it.extension == "waveform" }
-            ?.filter { !File(it.parentFile, it.nameWithoutExtension).exists() }
-            ?.forEach { it.delete() }
+        val repaired =
+            dir.listFiles { file -> file.extension == "wav" || file.extension == "m4a" }
+                .orEmpty()
+                .count { repair(context, it) }
+        dir.listFiles { file -> file.extension == "adts" || file.extension == "waveform" }
+            .orEmpty()
+            .filter { !File(it.parentFile, it.nameWithoutExtension).exists() }
+            .forEach { it.delete() }
         return repaired
     }
+
+    @Suppress("TooGenericExceptionCaught") // One unreadable file must not keep the others lost
+    private suspend fun repair(context: Context, file: File): Boolean =
+        try {
+            val preset =
+                if (file.extension == "wav") {
+                    repairWav(file)
+                    QualityPreset.LOSSLESS
+                } else {
+                    repairM4a(file)
+                    QualityPreset.STANDARD
+                }
+            file.length() > 0 &&
+                RecordingsRepository.addRecordingToContentProvider(
+                    context,
+                    file,
+                    preset.mimeType,
+                ) != null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to repair a recording", e)
+            false
+        }
 
     private fun repairWav(file: File) {
         RandomAccessFile(file, "rw").use {
@@ -81,7 +87,7 @@ object RecordingRepair {
                     track = muxer.addTrack(Adts.mediaFormat(frame.sampleRate, frame.channels))
                     muxer.start()
                 }
-                val ptsUs = frames * Adts.SAMPLES_PER_FRAME * 1_000_000L / frame.sampleRate
+                val ptsUs = frames * Adts.SAMPLES_PER_FRAME * US_PER_SECOND / frame.sampleRate
                 muxer.writeSampleData(
                     track,
                     ByteBuffer.wrap(frame.data),

@@ -11,6 +11,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 
 /** ADTS framing for the AAC journal that lets a killed recording be re-muxed. */
+@Suppress("MagicNumber") // Bit positions and rates from ISO/IEC 13818-7 and 14496-3
 object Adts {
     private val SAMPLE_RATES =
         intArrayOf(
@@ -29,6 +30,8 @@ object Adts {
         )
 
     private const val PROFILE_LC = 2
+    private const val HEADER_SIZE = 7
+    private const val CRC_SIZE = 2
 
     fun frequencyIndex(sampleRate: Int) =
         SAMPLE_RATES.indexOf(sampleRate).also {
@@ -36,7 +39,7 @@ object Adts {
         }
 
     fun header(frameLength: Int, sampleRate: Int, channels: Int): ByteArray {
-        val length = frameLength + 7
+        val length = frameLength + HEADER_SIZE
         val freq = frequencyIndex(sampleRate)
         return byteArrayOf(
             0xFF.toByte(),
@@ -65,35 +68,33 @@ object Adts {
             setByteBuffer("csd-0", csd(sampleRate, channels))
         }
 
-    data class Frame(val data: ByteArray, val sampleRate: Int, val channels: Int)
+    class Frame(val data: ByteArray, val sampleRate: Int, val channels: Int)
 
     /** Reads ADTS frames until EOF or the first truncated frame. */
     fun frames(input: InputStream): Sequence<Frame> = sequence {
-        val header = ByteArray(7)
-        while (true) {
-            if (input.readFully(header) < 7) {
-                break
-            }
-            if (header[0] != 0xFF.toByte() || (header[1].toInt() and 0xF0) != 0xF0) {
-                break
-            }
-            val freq = (header[2].toInt() shr 2) and 0xF
-            val channels = ((header[2].toInt() and 1) shl 2) or ((header[3].toInt() shr 6) and 3)
-            val length =
-                ((header[3].toInt() and 3) shl 11) or
-                    ((header[4].toInt() and 0xFF) shl 3) or
-                    ((header[5].toInt() and 0xFF) shr 5)
-            val protectionAbsent = header[1].toInt() and 1
-            val headerSize = if (protectionAbsent == 1) 7 else 9
-            if (headerSize == 9 && input.readFully(ByteArray(2)) < 2) {
-                break
-            }
-            val data = ByteArray(length - headerSize)
-            if (data.isEmpty() || input.readFully(data) < data.size) {
-                break
-            }
-            yield(Frame(data, SAMPLE_RATES.getOrElse(freq) { 44100 }, channels))
+        var frame = nextFrame(input)
+        while (frame != null) {
+            yield(frame)
+            frame = nextFrame(input)
         }
+    }
+
+    private fun nextFrame(input: InputStream): Frame? {
+        val header = ByteArray(HEADER_SIZE)
+        val complete = input.readFully(header) == HEADER_SIZE
+        val synced = header[0] == 0xFF.toByte() && (header[1].toInt() and 0xF0) == 0xF0
+        if (!complete || !synced) return null
+        val freq = (header[2].toInt() shr 2) and 0xF
+        val channels = ((header[2].toInt() and 1) shl 2) or ((header[3].toInt() shr 6) and 3)
+        val length =
+            ((header[3].toInt() and 3) shl 11) or
+                ((header[4].toInt() and 0xFF) shl 3) or
+                ((header[5].toInt() and 0xFF) shr 5)
+        val crcSize = if (header[1].toInt() and 1 == 1) 0 else CRC_SIZE
+        val data = ByteArray((length - HEADER_SIZE - crcSize).coerceAtLeast(0))
+        val read = input.readFully(ByteArray(crcSize)) + input.readFully(data)
+        return if (data.isEmpty() || read < crcSize + data.size) null
+        else Frame(data, SAMPLE_RATES.getOrElse(freq) { 44100 }, channels)
     }
 
     private fun InputStream.readFully(buffer: ByteArray): Int {

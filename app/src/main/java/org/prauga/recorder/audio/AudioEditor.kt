@@ -18,6 +18,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.data.Waveforms
 import org.prauga.recorder.models.Recording
 import org.prauga.recorder.repository.RecordingsRepository
@@ -72,12 +73,7 @@ object AudioEditor {
     private fun cutMp4(context: Context, uri: Uri, out: File, keep: List<Pair<Long, Long>>) {
         val extractor = MediaExtractor()
         extractor.setDataSource(context, uri, null)
-        val track =
-            (0 until extractor.trackCount).first {
-                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("audio/")
-            }
-        extractor.selectTrack(track)
-        val format = extractor.getTrackFormat(track)
+        val format = checkNotNull(extractor.selectAudioTrack()) { "No audio track in $uri" }
         val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val outTrack = muxer.addTrack(format)
         muxer.start()
@@ -85,24 +81,18 @@ object AudioEditor {
             ByteBuffer.allocate(
                 if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE))
                     format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-                else 64 * 1024
+                else DEFAULT_SAMPLE_BYTES
             )
         val info = MediaCodec.BufferInfo()
         var removedUs = 0L
         var lastKeptEndUs = 0L
-        var rangeIndex = 0
+        val endMs = keep.maxOf { it.second }
         try {
-            while (true) {
-                val size = extractor.readSampleData(buffer, 0)
-                if (size < 0) break
+            var size = extractor.readSampleData(buffer, 0)
+            while (size >= 0 && extractor.sampleTime / US_PER_MS < endMs) {
                 val ptsUs = extractor.sampleTime
-                val ms = ptsUs / 1000
-                while (rangeIndex < keep.size && ms >= keep[rangeIndex].second) {
-                    rangeIndex++
-                }
-                if (rangeIndex >= keep.size) break
-                val (a, _) = keep[rangeIndex]
-                if (ms >= a) {
+                val ms = ptsUs / US_PER_MS
+                if (keep.any { (from, to) -> ms in from until to }) {
                     if (ptsUs - removedUs > lastKeptEndUs + GAP_US) {
                         removedUs = ptsUs - lastKeptEndUs
                     }
@@ -111,6 +101,7 @@ object AudioEditor {
                     lastKeptEndUs = ptsUs - removedUs
                 }
                 extractor.advance()
+                size = extractor.readSampleData(buffer, 0)
             }
         } finally {
             muxer.stop()
@@ -120,12 +111,18 @@ object AudioEditor {
     }
 
     private fun cutWav(context: Context, uri: Uri, out: File, keep: List<Pair<Long, Long>>) {
-        context.contentResolver.openFileDescriptor(uri, "r")!!.use { pfd ->
+        val source =
+            checkNotNull(context.contentResolver.openFileDescriptor(uri, "r")) { "Can't open $uri" }
+        source.use { pfd ->
             FileInputStream(pfd.fileDescriptor).channel.use { input ->
                 val header = ByteBuffer.allocate(WavSink.HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
                 input.read(header, 0)
-                val format = PcmFormat(header.getInt(24), header.getShort(22).toInt())
-                val frameBytes = format.channels * 2L
+                val format =
+                    PcmFormat(
+                        header.getInt(WavSink.SAMPLE_RATE_OFFSET),
+                        header.getShort(WavSink.CHANNELS_OFFSET).toInt(),
+                    )
+                val frameBytes = format.channels * BYTES_PER_SAMPLE.toLong()
                 val dataBytes = input.size() - WavSink.HEADER_SIZE
                 RandomAccessFile(out, "rw").use { raf ->
                     raf.setLength(0)
@@ -133,10 +130,11 @@ object AudioEditor {
                     var written = 0L
                     for ((a, b) in keep) {
                         fun offset(ms: Long) =
-                            (minOf(ms, dataBytes) * format.sampleRate / 1000 * frameBytes).coerceIn(
-                                0,
-                                dataBytes,
-                            )
+                            (minOf(ms, dataBytes) * format.sampleRate / MS_PER_SECOND * frameBytes)
+                                .coerceIn(
+                                    0,
+                                    dataBytes,
+                                )
                         val from = offset(a)
                         val to = offset(b).coerceAtLeast(from)
                         input.transferTo(WavSink.HEADER_SIZE + from, to - from, raf.channel)
@@ -151,4 +149,6 @@ object AudioEditor {
 
     /** Samples further apart than this mark a removed range; one AAC frame is ~32 ms. */
     private const val GAP_US = 100_000L
+    private const val US_PER_MS = 1000L
+    private const val DEFAULT_SAMPLE_BYTES = 64 * 1024
 }

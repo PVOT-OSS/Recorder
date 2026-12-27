@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.data.Waveforms
 
 /** Waveform of a recording: the stored one, or decoded and cached for older or imported files. */
@@ -28,12 +29,13 @@ object WaveformExtractor {
         var inWindow = 0
         var peak = 0
         PcmDecoder.decode(context, uri) { buffer, count, format ->
-            val windowSamples = format.sampleRate * format.channels * WaveformSink.WINDOW_MS / 1000
+            val windowSamples =
+                format.sampleRate * format.channels * WaveformSink.WINDOW_MS / MS_PER_SECOND
             for (i in 0 until count) {
                 val v = abs(buffer[i].toInt())
                 if (v > peak) peak = v
                 if (++inWindow >= windowSamples) {
-                    out.write(minOf(peak / 128, 255))
+                    out.write(WaveformSink.toByteLevel(peak))
                     inWindow = 0
                     peak = 0
                 }
