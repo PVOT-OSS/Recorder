@@ -9,6 +9,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 
 private const val SHOW_REQUEST_TIMEOUT = 1000
+private const val SHOW_RETRY_DELAY = 50L
 
 private fun InputMethodManager.scheduleShowSoftInput(
     view: View,
@@ -26,7 +27,7 @@ private fun InputMethodManager.scheduleShowSoftInput(
         return
     } else {
         view.removeCallbacks(runnable)
-        view.postDelayed(runnable, 50)
+        view.postDelayed(runnable, SHOW_RETRY_DELAY)
     }
 }
 

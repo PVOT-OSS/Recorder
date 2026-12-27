@@ -11,10 +11,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.Location
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
@@ -46,6 +48,7 @@ import kotlinx.coroutines.launch
 import org.prauga.recorder.PlayerActivity
 import org.prauga.recorder.R
 import org.prauga.recorder.RecorderActivity
+import org.prauga.recorder.RecorderApplication
 import org.prauga.recorder.audio.EngineRecorder
 import org.prauga.recorder.models.UiStatus
 import org.prauga.recorder.repository.RecordingsRepository
@@ -70,7 +73,7 @@ class SoundRecorderService : LifecycleService() {
     @GuardedBy("lock") private val clients = HashMap<IBinder, RecorderClient>()
 
     private val handler: Handler =
-        object : Handler(Looper.myLooper()!!) {
+        object : Handler(Looper.getMainLooper()) {
             override fun handleMessage(msg: Message) {
                 when (msg.what) {
                     MSG_REGISTER_CLIENT ->
@@ -87,7 +90,7 @@ class SoundRecorderService : LifecycleService() {
     private var recorder: SoundRecording? = null
     private var recordFile: File? = null
     private var liveTranscription: LiveTranscriptionSink? = null
-    private var recordLocation: android.location.Location? = null
+    private var recordLocation: Location? = null
     private val locationHelper by lazy { LocationHelper(this) }
     private var amplitudeTimer: Timer? = null
     private var elapsedTimeTimer: Timer? = null
@@ -349,10 +352,10 @@ class SoundRecorderService : LifecycleService() {
         val contentUri = Uri.parse(uri)
         val utterances = live?.utterances.orEmpty()
         if (utterances.isNotEmpty()) {
-            org.prauga.recorder.RecorderApplication.appScope.launch {
+            RecorderApplication.appScope.launch {
                 Transcriber.save(
                     applicationContext,
-                    android.content.ContentUris.parseId(contentUri),
+                    ContentUris.parseId(contentUri),
                     title,
                     utterances,
                 )
@@ -366,10 +369,10 @@ class SoundRecorderService : LifecycleService() {
     private fun saveLocation(uri: String, title: String) {
         val location = recordLocation ?: return
         recordLocation = null
-        org.prauga.recorder.RecorderApplication.appScope.launch {
+        RecorderApplication.appScope.launch {
             RecordingsRepository.setLocation(
                 applicationContext,
-                android.content.ContentUris.parseId(Uri.parse(uri)),
+                ContentUris.parseId(Uri.parse(uri)),
                 location.latitude,
                 location.longitude,
                 locationHelper.describe(location),
@@ -460,7 +463,7 @@ class SoundRecorderService : LifecycleService() {
                 getExternalFilesDir(Environment.DIRECTORY_RECORDINGS)
             } else {
                 getExternalFilesDir(Environment.DIRECTORY_MUSIC)?.resolve(LEGACY_MUSIC_DIR)
-            } ?: throw Exception("Null external files dir")
+            } ?: throw IOException("No external files dir")
 
         val file = recordingDir.resolve(String.format(fileName, extension))
 

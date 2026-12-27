@@ -6,7 +6,6 @@
 package org.prauga.recorder
 
 import android.os.Bundle
-import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
@@ -35,6 +34,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.DateFormat
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.prauga.recorder.common.formatDuration
 import org.prauga.recorder.models.Recording
 import org.prauga.recorder.viewmodels.RecordingsViewModel
 
@@ -144,7 +144,7 @@ class TrashActivity : AppCompatActivity(R.layout.activity_list) {
                 itemView.findViewById<TextView>(R.id.dateTextView).text =
                     listOf(
                             DateFormat.getDateInstance().format(recording.dateAdded),
-                            DateUtils.formatElapsedTime(recording.duration / 1000),
+                            formatDuration(recording.duration),
                         )
                         .joinToString(" · ")
                 itemView.findViewById<View>(R.id.favouriteImageView).isVisible = false

@@ -40,7 +40,7 @@ class PreferencesManager(context: Context) {
             preferences.edit().putBoolean(PREF_CLEAR_VOICE, value).apply()
         }
 
-    /** [android.media.AudioDeviceInfo.getId] of the preferred input, or 0 for automatic. */
+    /** `AudioDeviceInfo.getId()` of the preferred input, or 0 for automatic. */
     var inputDeviceId: Int
         get() = preferences.getString(PREF_INPUT_DEVICE, "0")?.toIntOrNull() ?: 0
         set(value) {
@@ -103,8 +103,7 @@ class PreferencesManager(context: Context) {
 
     var lastItemUri: Uri?
         get() {
-            val uriStr = preferences.getString(PREF_LAST_SOUND, null)
-            return if (uriStr == null) null else Uri.parse(uriStr)
+            return preferences.getString(PREF_LAST_SOUND, null)?.let(Uri::parse)
         }
         set(value) {
             preferences.edit().putString(PREF_LAST_SOUND, value?.toString()).apply()

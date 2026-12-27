@@ -148,6 +148,6 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     companion object {
-        private val LOG_TAG = RecordingsViewModel::class.simpleName!!
+        private const val LOG_TAG = "RecordingsViewModel"
     }
 }

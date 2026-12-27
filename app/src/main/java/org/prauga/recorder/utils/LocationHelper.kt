@@ -12,6 +12,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.util.Log
 import java.io.IOException
+import java.util.Locale
 
 class LocationHelper(private val context: Context) {
     private val preferences = PreferencesManager(context)
@@ -41,7 +42,7 @@ class LocationHelper(private val context: Context) {
                 ?.let { address: Address ->
                     address.featureName?.takeIf {
                         // Street numbers may be returned here, ignore them
-                        it.length > 3
+                        it.length > MAX_STREET_NUMBER_LENGTH
                     } ?: address.locality ?: address.countryName
                 }
 
@@ -65,7 +66,7 @@ class LocationHelper(private val context: Context) {
             } else null
         return name
             ?: String.format(
-                java.util.Locale.ROOT,
+                Locale.ROOT,
                 "%.4f, %.4f",
                 location.latitude,
                 location.longitude,
@@ -84,6 +85,7 @@ class LocationHelper(private val context: Context) {
                         ?: locationManager?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
                         ?: locationManager?.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
                 } catch (e: SecurityException) {
+                    Log.w(TAG, "No location permission", e)
                     null
                 }
 
@@ -92,5 +94,6 @@ class LocationHelper(private val context: Context) {
 
     companion object {
         private const val TAG = "LocationHelper"
+        private const val MAX_STREET_NUMBER_LENGTH = 3
     }
 }

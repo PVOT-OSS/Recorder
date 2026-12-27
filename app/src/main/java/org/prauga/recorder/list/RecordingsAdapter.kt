@@ -32,6 +32,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import org.prauga.recorder.R
+import org.prauga.recorder.common.formatDuration
 import org.prauga.recorder.models.Recording
 import org.prauga.recorder.viewmodels.RecordingsViewModel
 
@@ -166,7 +167,7 @@ class RecordingsAdapter(
                                 DateUtils.FORMAT_SHOW_TIME or
                                 DateUtils.FORMAT_ABBREV_MONTH,
                         ),
-                        DateUtils.formatElapsedTime(recording.duration / 1000),
+                        formatDuration(recording.duration),
                         Formatter.formatShortFileSize(context, recording.size),
                         recording.locationName,
                     )
