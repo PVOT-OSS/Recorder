@@ -221,6 +221,7 @@ class RecorderActivity : AppCompatActivity() {
                                     .setPositiveButton(R.string.delete) {
                                         _: DialogInterface?,
                                         _: Int ->
+                                        selectionTracker?.clearSelection()
                                         lifecycleScope.launch { model.deleteRecordings(*selection) }
                                     }
                                     .setNegativeButton(R.string.cancel, null)
@@ -370,7 +371,14 @@ class RecorderActivity : AppCompatActivity() {
                     R.string.list_error_empty,
                 )
         }
-        if (listing.recordings.isEmpty()) endSelectionMode()
+        dropMissingFromSelection(listing.recordings)
+    }
+
+    /** Recordings can disappear while selected: filtered out, or deleted by another app. */
+    private fun dropMissingFromSelection(shown: List<Recording>) {
+        val tracker = selectionTracker ?: return
+        val missing = tracker.selection.toList() - shown.toSet()
+        if (missing.isNotEmpty()) tracker.setItemsSelected(missing, false)
     }
 
     private fun updateFilterChips(labels: List<String>) {
