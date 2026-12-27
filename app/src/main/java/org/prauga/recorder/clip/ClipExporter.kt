@@ -21,20 +21,26 @@ import android.text.TextUtils
 import android.view.Surface
 import java.io.File
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import kotlin.coroutines.coroutineContext
 import kotlin.math.max
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.prauga.recorder.audio.PcmDecoder
 import org.prauga.recorder.audio.WaveformSink
+import org.prauga.recorder.audio.has
+import org.prauga.recorder.audio.outputBufferAt
+import org.prauga.recorder.audio.queueEndOfStream
+import org.prauga.recorder.audio.queuePcm
+import org.prauga.recorder.common.MS_PER_SECOND
+import org.prauga.recorder.common.US_PER_SECOND
 import org.prauga.recorder.data.Segment
 import org.prauga.recorder.models.Recording
 
 /** Renders a range of a recording as an MP4: waveform, progress and captions over the audio. */
 object ClipExporter {
+    @Suppress("MagicNumber") // Pixel sizes of the clip shapes
     enum class Shape(val width: Int, val height: Int) {
         PORTRAIT(720, 1280),
         LANDSCAPE(1280, 720),
@@ -49,6 +55,7 @@ object ClipExporter {
     private const val TIMEOUT_US = 10_000L
     private const val MAX_IN_FLIGHT = 1
     private const val MAX_WAITS = 50
+    private const val AUDIO_SHARE = 0.2f
 
     private class Sample(val data: ByteArray, val ptsUs: Long, val flags: Int)
 
@@ -70,15 +77,15 @@ object ClipExporter {
             val out = File(dir, "${recording.title.substringBeforeLast('.').replace('/', '_')}.mp4")
 
             val (audioFormat, audio) = encodeAudio(context, recording, startMs, end)
-            onProgress(0.2f)
+            onProgress(AUDIO_SHARE)
 
             val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             try {
-                val frames = ((end - startMs) * FPS / 1000).toInt().coerceAtLeast(1)
+                val frames = ((end - startMs) * FPS / MS_PER_SECOND).toInt().coerceAtLeast(1)
                 val renderer =
                     Renderer(shape, dark, recording, waveform, startMs, end, segments, speakerName)
                 encodeVideo(shape, frames, renderer, muxer, audioFormat, audio) {
-                    onProgress(0.2f + 0.8f * it)
+                    onProgress(AUDIO_SHARE + (1 - AUDIO_SHARE) * it)
                 }
             } finally {
                 muxer.release()
@@ -93,21 +100,7 @@ object ClipExporter {
         startMs: Long,
         endMs: Long,
     ): Pair<MediaFormat, List<Sample>> {
-        val pcm = ShortArrayBuilder()
-        val resampler = PcmDecoder.MonoResampler(AUDIO_RATE)
-        val skip = startMs * AUDIO_RATE / 1000
-        val take = (endMs - startMs) * AUDIO_RATE / 1000
-        var seen = 0L
-        PcmDecoder.decode(context, recording.uri) { buffer, count, format ->
-            if (seen >= skip + take) return@decode
-            resampler.process(buffer, count, format) { out, n ->
-                for (i in 0 until n) {
-                    if (seen in skip until skip + take) pcm.add(out[i])
-                    seen++
-                }
-            }
-        }
-
+        val pcm = decodeRange(context, recording, startMs, endMs)
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         codec.configure(
             MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, AUDIO_RATE, 1).apply {
@@ -122,59 +115,80 @@ object ClipExporter {
             MediaCodec.CONFIGURE_FLAG_ENCODE,
         )
         codec.start()
-        val samples = mutableListOf<Sample>()
-        var format: MediaFormat? = null
-        val info = MediaCodec.BufferInfo()
-        val data = pcm.build()
-        var offset = 0
-        var inputDone = false
         try {
-            while (true) {
-                coroutineContext.ensureActive()
-                if (!inputDone) {
-                    val index = codec.dequeueInputBuffer(TIMEOUT_US)
-                    if (index >= 0) {
-                        val buffer = codec.getInputBuffer(index)!!
-                        buffer.clear()
-                        val n = minOf(data.size - offset, buffer.remaining() / 2)
-                        val pts = offset * 1_000_000L / AUDIO_RATE
-                        if (n <= 0) {
-                            codec.queueInputBuffer(
-                                index,
-                                0,
-                                0,
-                                pts,
-                                MediaCodec.BUFFER_FLAG_END_OF_STREAM,
-                            )
-                            inputDone = true
-                        } else {
-                            buffer
-                                .order(ByteOrder.LITTLE_ENDIAN)
-                                .asShortBuffer()
-                                .put(data, offset, n)
-                            codec.queueInputBuffer(index, 0, n * 2, pts, 0)
-                            offset += n
-                        }
-                    }
-                }
-                val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)
-                if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    format = codec.outputFormat
-                } else if (index >= 0) {
-                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0) {
-                        val bytes = ByteArray(info.size)
-                        codec.getOutputBuffer(index)!!.apply { position(info.offset) }.get(bytes)
-                        samples.add(Sample(bytes, info.presentationTimeUs, info.flags))
-                    }
-                    codec.releaseOutputBuffer(index, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                }
-            }
+            return AudioEncoding(codec, pcm).run()
         } finally {
             codec.stop()
             codec.release()
         }
-        return format!! to samples
+    }
+
+    private suspend fun decodeRange(
+        context: Context,
+        recording: Recording,
+        startMs: Long,
+        endMs: Long,
+    ): ShortArray {
+        val pcm = ShortArrayBuilder()
+        val resampler = PcmDecoder.MonoResampler(AUDIO_RATE)
+        val from = startMs * AUDIO_RATE / MS_PER_SECOND
+        val until = endMs * AUDIO_RATE / MS_PER_SECOND
+        var seen = 0L
+        PcmDecoder.decode(context, recording.uri) { buffer, count, format ->
+            if (seen >= until) return@decode
+            resampler.process(buffer, count, format) { out, n ->
+                for (i in 0 until n) {
+                    if (seen in from until until) pcm.add(out[i])
+                    seen++
+                }
+            }
+        }
+        return pcm.build()
+    }
+
+    private class AudioEncoding(private val codec: MediaCodec, private val pcm: ShortArray) {
+        private val samples = mutableListOf<Sample>()
+        private val info = MediaCodec.BufferInfo()
+        private var format: MediaFormat? = null
+        private var offset = 0
+        private var inputDone = false
+        private var outputDone = false
+
+        suspend fun run(): Pair<MediaFormat, List<Sample>> {
+            while (!outputDone) {
+                currentCoroutineContext().ensureActive()
+                if (!inputDone) feed()
+                drain()
+            }
+            return checkNotNull(format) { "The encoder never reported its format" } to samples
+        }
+
+        private fun feed() {
+            val index = codec.dequeueInputBuffer(TIMEOUT_US)
+            if (index < 0) return
+            val ptsUs = offset * US_PER_SECOND / AUDIO_RATE
+            if (offset >= pcm.size) {
+                codec.queueEndOfStream(index, ptsUs)
+                inputDone = true
+            } else {
+                offset += codec.queuePcm(index, pcm, offset, pcm.size, ptsUs)
+            }
+        }
+
+        private fun drain() {
+            val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                format = codec.outputFormat
+            } else if (index >= 0) {
+                if (!info.has(MediaCodec.BUFFER_FLAG_CODEC_CONFIG) && info.size > 0) {
+                    val bytes = ByteArray(info.size)
+                    codec.outputBufferAt(index).apply { position(info.offset) }.get(bytes)
+                    samples.add(Sample(bytes, info.presentationTimeUs, info.flags))
+                }
+                codec.releaseOutputBuffer(index, false)
+                outputDone = info.has(MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            }
+        }
     }
 
     private suspend fun encodeVideo(
@@ -204,58 +218,20 @@ object ClipExporter {
         )
         val surface: Surface = codec.createInputSurface()
         codec.start()
-        val info = MediaCodec.BufferInfo()
-        var videoTrack = -1
-        var written = 0L
-        var rendered = 0
-
-        fun drain(endOfStream: Boolean, timeoutUs: Long = 0) {
-            while (true) {
-                val index =
-                    codec.dequeueOutputBuffer(info, if (endOfStream) TIMEOUT_US else timeoutUs)
-                when {
-                    index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        videoTrack = muxer.addTrack(codec.outputFormat)
-                        val audioTrack = muxer.addTrack(audioFormat)
-                        muxer.start()
-                        val audioInfo = MediaCodec.BufferInfo()
-                        for (s in audio) {
-                            audioInfo.set(0, s.data.size, s.ptsUs, s.flags)
-                            muxer.writeSampleData(audioTrack, ByteBuffer.wrap(s.data), audioInfo)
-                        }
-                    }
-                    index >= 0 -> {
-                        val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-                        if (!isConfig && info.size > 0 && videoTrack >= 0) {
-                            // Canvas frames carry wall-clock times; restamp them at the clip rate
-                            info.presentationTimeUs = written++ * 1_000_000L / FPS
-                            muxer.writeSampleData(videoTrack, codec.getOutputBuffer(index)!!, info)
-                        }
-                        codec.releaseOutputBuffer(index, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
-                    }
-                    else -> if (!endOfStream) return
-                }
-            }
-        }
-
+        val output = VideoOutput(codec, muxer, audioFormat, audio)
         try {
-            while (rendered < frames) {
-                coroutineContext.ensureActive()
+            for (frame in 0 until frames) {
+                currentCoroutineContext().ensureActive()
                 val canvas = surface.lockHardwareCanvas()
-                renderer.draw(canvas, rendered.toFloat() / frames)
+                renderer.draw(canvas, frame.toFloat() / frames)
                 surface.unlockCanvasAndPost(canvas)
-                rendered++
                 // The input surface drops frames that arrive faster than the encoder takes them,
                 // so wait for this one to come out before drawing the next
-                var waits = 0
-                while (written < rendered - MAX_IN_FLIGHT && waits++ < MAX_WAITS) {
-                    drain(false, TIMEOUT_US)
-                }
-                onProgress(rendered.toFloat() / frames)
+                output.awaitFrames(frame + 1L - MAX_IN_FLIGHT)
+                onProgress((frame + 1f) / frames)
             }
             codec.signalEndOfInputStream()
-            drain(true)
+            output.finish()
             muxer.stop()
         } finally {
             codec.stop()
@@ -264,6 +240,61 @@ object ClipExporter {
         }
     }
 
+    private class VideoOutput(
+        private val codec: MediaCodec,
+        private val muxer: MediaMuxer,
+        private val audioFormat: MediaFormat,
+        private val audio: List<Sample>,
+    ) {
+        private val info = MediaCodec.BufferInfo()
+        private var track = -1
+        private var written = 0L
+
+        fun awaitFrames(count: Long) {
+            var waits = 0
+            while (written < count && waits++ < MAX_WAITS) {
+                while (drainOne()) Unit
+            }
+        }
+
+        fun finish() {
+            do {
+                drainOne()
+            } while (!info.has(MediaCodec.BUFFER_FLAG_END_OF_STREAM))
+        }
+
+        /** Handles one encoder output; false when there is none to handle. */
+        private fun drainOne(): Boolean {
+            val index = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                startMuxer()
+            } else if (index >= 0) {
+                writeFrame(index)
+                codec.releaseOutputBuffer(index, false)
+            }
+            return index >= 0 || index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+        }
+
+        private fun startMuxer() {
+            track = muxer.addTrack(codec.outputFormat)
+            val audioTrack = muxer.addTrack(audioFormat)
+            muxer.start()
+            val audioInfo = MediaCodec.BufferInfo()
+            for (sample in audio) {
+                audioInfo.set(0, sample.data.size, sample.ptsUs, sample.flags)
+                muxer.writeSampleData(audioTrack, ByteBuffer.wrap(sample.data), audioInfo)
+            }
+        }
+
+        private fun writeFrame(index: Int) {
+            if (info.has(MediaCodec.BUFFER_FLAG_CODEC_CONFIG) || info.size <= 0 || track < 0) return
+            // Canvas frames carry wall-clock times; restamp them at the clip rate
+            info.presentationTimeUs = written++ * US_PER_SECOND / FPS
+            muxer.writeSampleData(track, codec.outputBufferAt(index), info)
+        }
+    }
+
+    @Suppress("MagicNumber") // Drawing proportions, relative to the frame
     private class Renderer(
         shape: Shape,
         dark: Boolean,
