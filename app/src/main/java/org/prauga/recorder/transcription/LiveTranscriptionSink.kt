@@ -48,11 +48,14 @@ class LiveTranscriptionSink(
         worker = null
     }
 
+    @Suppress(
+        "TooGenericExceptionCaught"
+    ) // The recogniser is native; its failure must not end the app
     private fun loop() {
         try {
             var lastText = ""
             while (running || queue.isNotEmpty()) {
-                val chunk = queue.poll(100, TimeUnit.MILLISECONDS) ?: continue
+                val chunk = queue.poll(POLL_TIMEOUT_MS, TimeUnit.MILLISECONDS) ?: continue
                 session.feed(chunk, chunk.size)
                 val text =
                     (session.utterances.map { it.segment.text } + session.partial())
@@ -74,5 +77,6 @@ class LiveTranscriptionSink(
     companion object {
         private const val TAG = "LiveTranscription"
         private const val STOP_TIMEOUT_MS = 30_000L
+        private const val POLL_TIMEOUT_MS = 100L
     }
 }

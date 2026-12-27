@@ -19,12 +19,16 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.prauga.recorder.R
+import org.prauga.recorder.RecorderActivity
+import org.prauga.recorder.common.PERCENT
+import org.prauga.recorder.common.toPercent
 import org.prauga.recorder.repository.RecordingsRepository
 
 /** Runs queued post-recording analysis (transcription now, more later) in the foreground. */
@@ -76,6 +80,7 @@ class TranscriptionService : LifecycleService() {
         return START_NOT_STICKY
     }
 
+    @Suppress("TooGenericExceptionCaught") // A broken file must not stop the rest of the queue
     private suspend fun process(uri: Uri, force: Boolean) {
         val recording = RecordingsRepository.recording(this, uri) ?: return
         val title = recording.title.substringBeforeLast('.')
@@ -85,8 +90,10 @@ class TranscriptionService : LifecycleService() {
                 _progress.update { it + (recording.id to fraction) }
                 notificationManager.notify(NOTIFICATION_ID, notification(title, fraction))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Analysis of $uri failed", e)
+            Log.e(TAG, "Analysis failed", e)
         } finally {
             _progress.update { it - recording.id }
         }
@@ -97,14 +104,14 @@ class TranscriptionService : LifecycleService() {
             .setSmallIcon(R.drawable.ic_notes)
             .setContentTitle(getString(R.string.transcription_running))
             .setContentText(title)
-            .setProgress(100, (fraction * 100).toInt(), title == null)
+            .setProgress(PERCENT, fraction.toPercent(), title == null)
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(
                 PendingIntent.getActivity(
                     this,
                     0,
-                    Intent(this, org.prauga.recorder.RecorderActivity::class.java),
+                    Intent(this, RecorderActivity::class.java),
                     PendingIntent.FLAG_IMMUTABLE,
                 )
             )

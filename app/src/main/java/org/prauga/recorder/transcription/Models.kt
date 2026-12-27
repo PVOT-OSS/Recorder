@@ -25,6 +25,7 @@ data class SpeechModel(
         get() = sourceUrl == null
 }
 
+@Suppress("MagicNumber") // Download sizes in bytes, checked after each download
 object Models {
     val SPEAKER = SpeechModel("vosk-model-spk-0.4", "Speaker labels", 13_869_103, isSpeaker = true)
 

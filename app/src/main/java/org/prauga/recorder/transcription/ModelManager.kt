@@ -7,9 +7,12 @@ package org.prauga.recorder.transcription
 
 import android.app.DownloadManager
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.util.Log
 import java.io.File
+import java.io.IOException
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +22,7 @@ import kotlinx.coroutines.withContext
 import org.prauga.recorder.utils.PreferencesManager
 
 /** Downloads (via DownloadManager), verifies, unpacks and deletes speech models. */
+@Suppress("TooManyFunctions") // Every model operation shares one download state
 object ModelManager {
     private const val TAG = "ModelManager"
     private const val PREFS = "models"
@@ -65,26 +69,30 @@ object ModelManager {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun state(context: Context, model: SpeechModel): State {
-        if (isInstalled(context, model)) return State.Installed
         val downloadId = prefs(context).getLong(model.id, -1)
-        if (downloadId < 0) return State.NotInstalled
-        val dm = context.getSystemService(DownloadManager::class.java)
-        dm.query(DownloadManager.Query().setFilterById(downloadId))?.use { c ->
-            if (!c.moveToFirst()) return State.NotInstalled
-            return when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                DownloadManager.STATUS_SUCCESSFUL -> State.Installing
-                DownloadManager.STATUS_FAILED -> State.Failed
-                else -> {
-                    val done =
-                        c.getLong(
-                            c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                        )
-                    State.Downloading(done.toFloat() / model.size)
-                }
+        return when {
+            isInstalled(context, model) -> State.Installed
+            downloadId < 0 -> State.NotInstalled
+            else -> downloadState(context, model, downloadId)
+        }
+    }
+
+    private fun downloadState(context: Context, model: SpeechModel, downloadId: Long): State =
+        context
+            .getSystemService(DownloadManager::class.java)
+            .query(DownloadManager.Query().setFilterById(downloadId))
+            ?.use { c -> if (c.moveToFirst()) c.toState(model) else null } ?: State.NotInstalled
+
+    private fun Cursor.toState(model: SpeechModel): State =
+        when (getInt(getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+            DownloadManager.STATUS_SUCCESSFUL -> State.Installing
+            DownloadManager.STATUS_FAILED -> State.Failed
+            else -> {
+                val done =
+                    getLong(getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                State.Downloading(done.toFloat() / model.size)
             }
         }
-        return State.NotInstalled
-    }
 
     fun download(context: Context, model: SpeechModel, wifiOnly: Boolean) {
         val target = File(context.getExternalFilesDir(null), "${model.id}.zip").apply { delete() }
@@ -144,7 +152,7 @@ object ModelManager {
                     zip.copyTo(File(dir(context, model), TAGGER_FILE))
                 }
                 File(dir(context, model), ".complete").createNewFile()
-            } catch (e: Exception) {
+            } catch (e: IOException) {
                 Log.e(TAG, "Failed to install ${model.id}", e)
                 dir(context, model).deleteRecursively()
             } finally {
@@ -161,19 +169,23 @@ object ModelManager {
         target.mkdirs()
         val canonical = target.canonicalPath + File.separator
         ZipInputStream(zip.inputStream().buffered()).use { input ->
-            while (true) {
-                val entry = input.nextEntry ?: break
-                val name = entry.name.substringAfter('/', "")
-                if (name.isEmpty()) continue
-                val out = File(target, name)
-                require(out.canonicalPath.startsWith(canonical)) { "Bad zip entry ${entry.name}" }
-                if (entry.isDirectory) {
-                    out.mkdirs()
-                } else {
-                    out.parentFile?.mkdirs()
-                    out.outputStream().use { input.copyTo(it) }
+            generateSequence { input.nextEntry }
+                .forEach { entry ->
+                    val name = entry.name.substringAfter('/', "")
+                    if (name.isNotEmpty()) extract(input, entry, File(target, name), canonical)
                 }
-            }
+        }
+    }
+
+    private fun extract(input: ZipInputStream, entry: ZipEntry, out: File, root: String) {
+        if (!out.canonicalPath.startsWith(root)) {
+            throw IOException("Zip entry outside the target: ${entry.name}")
+        }
+        if (entry.isDirectory) {
+            out.mkdirs()
+        } else {
+            out.parentFile?.mkdirs()
+            out.outputStream().use { input.copyTo(it) }
         }
     }
 }

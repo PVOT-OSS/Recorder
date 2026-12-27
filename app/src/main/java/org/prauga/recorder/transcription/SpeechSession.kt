@@ -7,7 +7,9 @@ package org.prauga.recorder.transcription
 
 import android.content.Context
 import java.io.Closeable
+import org.json.JSONArray
 import org.json.JSONObject
+import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.data.Segment
 import org.prauga.recorder.data.Word
 import org.vosk.Model
@@ -31,12 +33,9 @@ class SpeechSession(model: Model, speakerModel: SpeakerModel?) : Closeable {
 
     /** Feeds audio; returns true when an utterance was finalised. */
     fun feed(buffer: ShortArray, count: Int): Boolean {
-        if (count <= 0) return false
-        if (recognizer.acceptWaveForm(buffer, count)) {
-            parse(recognizer.result)?.let { utterances.add(it) }
-            return true
-        }
-        return false
+        val finalised = count > 0 && recognizer.acceptWaveForm(buffer, count)
+        if (finalised) parse(recognizer.result)?.let { utterances.add(it) }
+        return finalised
     }
 
     fun partial(): String = JSONObject(recognizer.partialResult).optString("partial")
@@ -51,14 +50,14 @@ class SpeechSession(model: Model, speakerModel: SpeakerModel?) : Closeable {
     private fun parse(json: String): Utterance? {
         val obj = JSONObject(json)
         val text = obj.optString("text").trim()
-        val result = obj.optJSONArray("result") ?: return null
+        val result = obj.optJSONArray("result") ?: JSONArray()
         if (text.isEmpty() || result.length() == 0) return null
         val words =
             (0 until result.length()).map {
                 val w = result.getJSONObject(it)
                 Word(
-                    (w.getDouble("start") * 1000).toLong(),
-                    (w.getDouble("end") * 1000).toLong(),
+                    (w.getDouble("start") * MS_PER_SECOND).toLong(),
+                    (w.getDouble("end") * MS_PER_SECOND).toLong(),
                     w.getString("word"),
                 )
             }

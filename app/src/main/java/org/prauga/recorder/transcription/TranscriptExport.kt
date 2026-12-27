@@ -11,9 +11,14 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.Locale
+import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.data.Segment
 
 object TranscriptExport {
+    private const val SIXTY = 60
+    private const val MS_PER_MINUTE = MS_PER_SECOND * SIXTY
+    private const val MS_PER_HOUR = MS_PER_MINUTE * SIXTY
+
     enum class Format(val extension: String, val mimeType: String) {
         TEXT("txt", "text/plain"),
         SRT("srt", "application/x-subrip"),
@@ -50,16 +55,16 @@ object TranscriptExport {
         String.format(
             Locale.ROOT,
             "%02d:%02d:%02d%c%03d",
-            ms / 3_600_000,
-            ms / 60_000 % 60,
-            ms / 1000 % 60,
+            ms / MS_PER_HOUR,
+            ms / MS_PER_MINUTE % SIXTY,
+            ms / MS_PER_SECOND % SIXTY,
             separator,
-            ms % 1000,
+            ms % MS_PER_SECOND,
         )
 
     private fun clock(ms: Long, hours: Boolean) =
-        if (hours || ms >= 3_600_000) stamp(ms, '.').substringBefore('.')
-        else String.format(Locale.ROOT, "%02d:%02d", ms / 60_000, ms / 1000 % 60)
+        if (hours || ms >= MS_PER_HOUR) stamp(ms, '.').substringBefore('.')
+        else String.format(Locale.ROOT, "%02d:%02d", ms / MS_PER_MINUTE, ms / MS_PER_SECOND % SIXTY)
 
     /** A share sheet for the transcript as a file (plus the text itself for plain text). */
     fun shareIntent(

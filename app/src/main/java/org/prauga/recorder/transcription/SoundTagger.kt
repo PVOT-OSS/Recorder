@@ -13,6 +13,7 @@ import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.prauga.recorder.audio.PcmDecoder
+import org.prauga.recorder.common.MS_PER_SECOND
 import org.prauga.recorder.data.RecordingsDatabase
 import org.prauga.recorder.data.Tag
 import org.tensorflow.lite.Interpreter
@@ -21,8 +22,16 @@ import org.tensorflow.lite.Interpreter
 object SoundTagger {
     private const val SAMPLE_RATE = 16000
     private const val WINDOW = 15600
-    private const val WINDOW_MS = WINDOW * 1000L / SAMPLE_RATE
+    private const val WINDOW_MS = WINDOW * MS_PER_SECOND / SAMPLE_RATE
     private const val MIN_SCORE = 0.3f
+    private const val FULL_SCALE = 32768f
+
+    /** Class indices in YAMNet's AudioSet label list. */
+    private val SPEECH_CLASSES = 0..5
+    private val MUSIC_CLASSES = 132..276
+    private const val SILENCE_CLASS = 494
+
+    private val ZIP_ENTRY_SIGNATURE = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
 
     /** Coarse categories stored as tag labels; also the search terms for them. */
     const val SPEECH = "speech"
@@ -36,6 +45,8 @@ object SoundTagger {
     /** Categories worth surfacing; speech and silence are too common to be interesting. */
     val NOTABLE = listOf(MUSIC, SINGING, APPLAUSE, LAUGHTER, ANIMAL)
 
+    private val SHORT_EVENTS = setOf(APPLAUSE, LAUGHTER)
+
     private fun category(index: Int, label: String): String? {
         val l = label.lowercase()
         return when {
@@ -43,12 +54,13 @@ object SoundTagger {
             listOf("applause", "clapping", "cheering").any { it in l } -> APPLAUSE
             listOf("singing", "choir", "chant", "rapping", "humming", "yodel").any { it in l } ->
                 SINGING
-            index in 132..276 -> MUSIC
+            index in MUSIC_CLASSES -> MUSIC
             listOf("dog", "cat", "bird", "animal", "bark", "meow", "chirp", "crow", "rooster").any {
                 it in l
             } -> ANIMAL
-            index == 494 -> SILENCE
-            index in 0..5 || listOf("speech", "conversation", "narration").any { it in l } -> SPEECH
+            index == SILENCE_CLASS -> SILENCE
+            index in SPEECH_CLASSES ||
+                listOf("speech", "conversation", "narration").any { it in l } -> SPEECH
             else -> null
         }
     }
@@ -77,7 +89,7 @@ object SoundTagger {
                     var offset = 0
                     while (offset < count) {
                         val n = minOf(count - offset, WINDOW - filled)
-                        for (i in 0 until n) input[filled + i] = buffer[offset + i] / 32768f
+                        for (i in 0 until n) input[filled + i] = buffer[offset + i] / FULL_SCALE
                         filled += n
                         offset += n
                         if (filled == WINDOW) {
@@ -114,7 +126,7 @@ object SoundTagger {
             var j = i
             while (j + 1 < categories.size && categories[j + 1] == c) j++
             val windows = j - i + 1
-            if (c != null && (windows >= 2 || c == APPLAUSE || c == LAUGHTER)) {
+            if (c != null && (windows > 1 || c in SHORT_EVENTS)) {
                 tags.add(Tag(i * WINDOW_MS, (j + 1) * WINDOW_MS, c, windows.toFloat()))
             }
             i = j + 1
@@ -123,22 +135,17 @@ object SoundTagger {
     }
 
     /**
-     * The labels are a zip appended to the model (TFLite metadata), which [java.util.zip.ZipFile]
-     * rejects because of the prefix; read it from its local header instead, once.
+     * The labels are a zip appended to the model (TFLite metadata), which `ZipFile` rejects because
+     * of the prefix; read it from its local header instead, once.
      */
     private fun labels(file: File): List<String> {
         val cache = File(file.parentFile, "labels.txt")
         if (cache.exists()) return cache.readLines()
         val bytes = file.readBytes()
-        val signature = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
-        var offset = -1
-        for (i in bytes.size - signature.size downTo 0) {
-            if ((0 until 4).all { bytes[i + it] == signature[it] }) {
-                offset = i
-                break
-            }
-        }
-        check(offset >= 0) { "No label list in ${file.name}" }
+        val offset =
+            (bytes.size - ZIP_ENTRY_SIGNATURE.size downTo 0).firstOrNull { start ->
+                ZIP_ENTRY_SIGNATURE.indices.all { bytes[start + it] == ZIP_ENTRY_SIGNATURE[it] }
+            } ?: error("No label list in ${file.name}")
         val labels =
             ZipInputStream(ByteArrayInputStream(bytes, offset, bytes.size - offset)).use {
                 it.nextEntry ?: error("Empty label list")
