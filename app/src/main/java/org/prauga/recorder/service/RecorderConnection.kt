@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
+import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import org.prauga.recorder.models.UiStatus
@@ -75,7 +76,7 @@ class RecorderConnection(private val context: Context, private val listener: Lis
                     msg.replyTo = messenger
                     messengerService.send(msg)
                 } catch (e: RemoteException) {
-                    // The service crashed before we could use it; we'll be reconnected
+                    Log.w(TAG, "Service died while connecting; it reconnects by itself", e)
                 }
             }
 
@@ -100,7 +101,7 @@ class RecorderConnection(private val context: Context, private val listener: Lis
                 msg.replyTo = messenger
                 it.send(msg)
             } catch (e: RemoteException) {
-                // Nothing to do if the service has crashed
+                Log.w(TAG, "Service died before unregistering", e)
             }
         }
         if (isBound) {
@@ -131,5 +132,9 @@ class RecorderConnection(private val context: Context, private val listener: Lis
 
     private fun send(intent: Intent) {
         context.startService(intent)
+    }
+
+    private companion object {
+        const val TAG = "RecorderConnection"
     }
 }
