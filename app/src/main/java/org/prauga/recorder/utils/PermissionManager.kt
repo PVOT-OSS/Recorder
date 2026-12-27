@@ -9,8 +9,11 @@ import android.Manifest.permission
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.DialogInterface
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.annotation.StringRes
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.prauga.recorder.R
@@ -18,24 +21,20 @@ import org.prauga.recorder.R
 class PermissionManager(private val activity: Activity) {
     private val notificationManager = activity.getSystemService(NotificationManager::class.java)
 
+    /** Asks for the microphone, and for notifications along with it; false if it's granted. */
     fun requestEssentialPermissions(): Boolean {
-        val missingPermissions: MutableList<String> = mutableListOf()
-        if (!hasRecordAudioPermission()) {
-            missingPermissions.add(permission.RECORD_AUDIO)
+        if (hasRecordAudioPermission()) return false
+        val missing = buildList {
+            add(permission.RECORD_AUDIO)
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !notificationManager.areNotificationsEnabled()
+            ) {
+                add(permission.POST_NOTIFICATIONS)
+            }
         }
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                !notificationManager.areNotificationsEnabled()
-        ) {
-            missingPermissions.add(permission.POST_NOTIFICATIONS)
-        }
-        return if (missingPermissions.isEmpty()) {
-            false
-        } else {
-            val requestArray = missingPermissions.toTypedArray<String>()
-            activity.requestPermissions(requestArray, REQUEST_CODE)
-            true
-        }
+        activity.requestPermissions(missing.toTypedArray(), REQUEST_CODE)
+        return true
     }
 
     fun requestLocationPermission() {
@@ -43,14 +42,6 @@ class PermissionManager(private val activity: Activity) {
             val requestArray =
                 arrayOf(permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION)
             activity.requestPermissions(requestArray, REQUEST_CODE)
-        }
-    }
-
-    fun hasEssentialPermissions(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            hasRecordAudioPermission() && notificationManager.areNotificationsEnabled()
-        } else {
-            hasRecordAudioPermission()
         }
     }
 
@@ -65,26 +56,11 @@ class PermissionManager(private val activity: Activity) {
         }
 
     fun onEssentialPermissionsDenied() {
-        if (
-            activity.shouldShowRequestPermissionRationale(permission.POST_NOTIFICATIONS) ||
-                activity.shouldShowRequestPermissionRationale(permission.RECORD_AUDIO)
-        ) {
-            // Explain the user why the denied permission is needed
-            var error = 0
-            if (!hasRecordAudioPermission()) {
-                error = error or 1
-            }
-            if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    !notificationManager.areNotificationsEnabled()
-            ) {
-                error = error or (1 shl 2)
-            }
-            showPermissionRationale(PERMISSION_ERROR_MESSAGE_RES_IDS[error]) {
+        if (activity.shouldShowRequestPermissionRationale(permission.RECORD_AUDIO)) {
+            showPermissionRationale(R.string.dialog_permissions_mic) {
                 requestEssentialPermissions()
             }
         } else {
-            // User has denied all the required permissions "forever"
             showPermissionError(R.string.snack_permissions_no_permission)
         }
     }
@@ -115,22 +91,21 @@ class PermissionManager(private val activity: Activity) {
         MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.dialog_permissions_title)
             .setMessage(messageRes)
-            .setPositiveButton(R.string.dialog_permissions_dismiss, null)
+            .setPositiveButton(R.string.permissions_open_settings) { _, _ -> openAppSettings() }
+            .setNegativeButton(R.string.dialog_permissions_dismiss, null)
             .show()
+    }
+
+    private fun openAppSettings() {
+        activity.startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", activity.packageName, null),
+            )
+        )
     }
 
     companion object {
         const val REQUEST_CODE = 440
-        private val PERMISSION_ERROR_MESSAGE_RES_IDS =
-            intArrayOf(
-                0,
-                R.string.dialog_permissions_mic,
-                R.string.dialog_permissions_phone,
-                R.string.dialog_permissions_mic_phone,
-                R.string.dialog_permissions_notifications,
-                R.string.dialog_permissions_mic_notifications,
-                R.string.dialog_permissions_phone_notifications,
-                R.string.dialog_permissions_mic_phone_notifications,
-            )
     }
 }
