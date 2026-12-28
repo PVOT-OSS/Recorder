@@ -1,0 +1,7 @@
+# What's changed
+- New look, in light and dark
+- Recording starts and stops without freezing the screen
+- The recording sheet shows the real sound level
+- Clearer player, with labelled speed and skip silence controls
+- Recording works without the notification permission
+- Fixed deleted recordings staying selected, and controls cut off in landscape

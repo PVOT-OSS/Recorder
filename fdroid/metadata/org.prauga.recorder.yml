@@ -11,8 +11,8 @@ IssueTracker: https://github.com/PVOT-OSS/Recorder/issues
 WebSite: ""
 Categories:
   - Multimedia
-CurrentVersion: "1.1.0"
-CurrentVersionCode: 10100
+CurrentVersion: "1.2.0"
+CurrentVersionCode: 10200
 Description: |
   Recorder captures meetings, lectures, interviews and ideas, and turns
   them into text you can search, without anything leaving your phone.
@@ -30,6 +30,13 @@ Builds:
   - versionName: 1.1.0
     versionCode: 10100
     commit: v1.1.0
+    subdir: app
+    gradle:
+      - yes
+
+  - versionName: 1.2.0
+    versionCode: 10200
+    commit: v1.2.0
     subdir: app
     gradle:
       - yes
