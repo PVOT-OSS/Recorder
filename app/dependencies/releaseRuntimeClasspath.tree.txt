@@ -465,9 +465,8 @@
 +--- com.alphacephei:vosk-android:0.3.75
 |    \--- net.java.dev.jna:jna:5.18.1
 +--- net.java.dev.jna:jna:5.18.1
-+--- org.tensorflow:tensorflow-lite:2.17.0
-|    \--- com.google.ai.edge.litert:litert:1.0.1
-|         \--- com.google.ai.edge.litert:litert-api:1.0.1
++--- com.google.ai.edge.litert:litert:1.4.2
+|    \--- com.google.ai.edge.litert:litert-api:1.4.2
 +--- androidx.recyclerview:recyclerview:1.3.2 (*)
 \--- androidx.recyclerview:recyclerview-selection:1.1.0
      +--- androidx.recyclerview:recyclerview:1.1.0 -> 1.3.2 (*)

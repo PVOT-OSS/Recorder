@@ -59,7 +59,7 @@ dependencies {
     implementation(libs.pvot.design.system.views)
     implementation(libs.vosk.android)
     implementation(variantOf(libs.jna) { artifactType("aar") })
-    implementation(libs.tensorflow.lite)
+    implementation(libs.litert)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.recyclerview.selection)
     testImplementation(libs.assertk)

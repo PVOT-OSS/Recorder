@@ -10,13 +10,13 @@ constraintlayout = "2.1.4"
 coreKtx = "1.12.0"
 jna = "5.18.1"
 lifecycle = "2.7.0"
+litert = "1.4.2"
 material = "1.14.0"
 media3 = "1.8.0"
 preference = "1.2.1"
 pvot = "1.2.0"
 recyclerview = "1.3.2"
 recyclerviewSelection = "1.1.0"
-tensorflowLite = "2.17.0"
 vosk = "0.3.75"
 junit = "4.13.2"
 assertk = "0.28.1"
@@ -40,9 +40,9 @@ androidx-preference-ktx = { group = "androidx.preference", name = "preference-kt
 androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
 androidx-recyclerview-selection = { group = "androidx.recyclerview", name = "recyclerview-selection", version.ref = "recyclerviewSelection" }
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 pvot-design-system-views = { group = "com.prauga.pvot", name = "design-system-views", version.ref = "pvot" }
-tensorflow-lite = { group = "org.tensorflow", name = "tensorflow-lite", version.ref = "tensorflowLite" }
 vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "vosk" }
 konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
 assertk = { group = "com.willowtreeapps.assertk", name = "assertk", version.ref = "assertk" }

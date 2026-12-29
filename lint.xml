@@ -5,4 +5,5 @@ SPDX-License-Identifier: Apache-2.0
 -->
 <lint>
     <issue id="MissingTranslation" severity="ignore" />
+    <issue id="Aligned16KB" severity="error" />
 </lint>
